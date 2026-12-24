@@ -15,24 +15,37 @@
   .choice { display: inline-block; padding: 10px 18px; margin-right: 8px; border: 2px solid #14213d; border-radius: 8px; cursor: pointer; }
   .choice.picked { background: #14213d; color: white; }
   .send { font-size: 16px; padding: 12px 20px; cursor: pointer; }
+  .note { color: #a0aab4; }
+  .small-print { color: #b4bcc4; font-size: 13px; }
+  .appeal { width: 520px; padding: 10px 14px; background: #fff4d6; border-radius: 8px; }
+  .hours { height: 1.4em; overflow: hidden; }
+  /* PROBLEM 4: the focus outline is removed, so keyboard users can't see where they are */
+  header a:focus, .send:focus { outline: none; }
   [hidden] { display: none; }
 </style>
 </head>
 <body>
-<!-- Made-up charity, built as a test page. It has 3 accessibility problems on purpose. -->
+<!-- Made-up charity, built as a test page. It has accessibility problems on purpose: 1 to 3 hurt
+     screen reader users, 3 to 5 keyboard users, and 6 to 8 people with low vision. -->
 <header>
   <a href="#home">Home</a>
   <a href="#about">About us</a>
 </header>
 <main>
   <h1>Free blankets this winter</h1>
-  <p>Tap the blanket to request one. We deliver the same evening.</p>
+  <!-- PROBLEM 6: pale grey text on white is hard to read -->
+  <p class="note">Tap the blanket to request one. We deliver the same evening.</p>
+  <!-- PROBLEM 7: a fixed width, wider than a small screen, makes the page scroll sideways -->
+  <p class="appeal">Winter appeal: 1,240 blankets given out so far this year.</p>
+  <!-- PROBLEM 8: a fixed height cuts off the words when they wrap onto a second line -->
+  <p class="hours">Deliveries every evening, 6 pm to 10 pm.</p>
 
   <!-- PROBLEM 1: buttons that are only pictures, with no names -->
   <div class="icons">
     <button id="share"><span aria-hidden="true">📤</span></button>
     <button id="call"><span aria-hidden="true">📞</span></button>
-    <button id="request"><span aria-hidden="true">🛏️</span></button>
+    <!-- PROBLEM 5: tabindex="1" puts this button first, before the links above it -->
+    <button id="request" tabindex="1"><span aria-hidden="true">🛏️</span></button>
   </div>
 
   <form id="form" hidden>
@@ -47,6 +60,7 @@
       <div class="choice" data-count="3">3</div>
     </div>
 
+    <p class="small-print">We only use your details to deliver your blankets.</p>
     <button class="send" type="submit">Send request</button>
   </form>
 

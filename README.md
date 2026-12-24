@@ -13,11 +13,16 @@ In winter, people go online to ask for blankets, shelter and other help. If a pa
 
 Open Door is like a crash-test dummy for websites. An AI uses the page the way a blind person does, with only a keyboard and the words a screen reader would say, and shows where they would get stuck.
 
+You can also test the page for two more visitors, using plain code and no AI:
+
+- **Keyboard only:** Open Door presses Tab through the page and takes a picture at every step. It checks that everything clickable can be reached, that you can always see where the keyboard is, that the keyboard never gets stuck in a loop, and that the order follows the page from top to bottom.
+- **Low vision:** Open Door views the page at 200% zoom, and again 320 pixels wide (the WCAG reflow test). It checks that text has enough contrast for WCAG AA (4.5 to 1, or 3 to 1 for large text), that nothing makes the page scroll sideways, and that no text is cut off or overlapping.
+
 ## How it works
 
-1. **Choose a website and a task.** Use our example blanket charity or paste a link to a public website.
-2. **The AI tries to finish the task without seeing the page.** You watch the page on one side and follow what a blind visitor hears on the other.
-3. **You see the result and what to fix.** Separate code checks, not the AI, find the problems and suggest repaired HTML.
+1. **Choose a website and a visitor.** Use our example blanket charity or paste a link to a public website. Then choose a screen reader user (with a task for the AI), a keyboard-only visitor or a visitor with low vision.
+2. **Watch the test.** You see the page on one side, and on the other what a blind visitor hears, where the keyboard goes, or what the low vision checks found.
+3. **You see the result and what to fix.** Code checks, not the AI, find the problems, explain why they matter, and suggest a repair.
 
 ![Diagram of one Open Door test. The visitor's browser connects to an Amazon EC2 server in Mumbai, where Nginx and Gunicorn run the Flask app. The app starts an AI agent built with Strands Agents. The agent asks Google Gemini which key to press next, then presses it in a hidden Chrome browser controlled by Playwright. Chrome opens the website being tested and reports what a screen reader would say. Separate code checks find unnamed buttons, unlabelled boxes and mouse-only controls, and suggest fixes.](docs/architecture.png)
 
@@ -28,8 +33,19 @@ Open Door is like a crash-test dummy for websites. An AI uses the page the way a
 | Buttons and links with no name | Add a name that a screen reader can say |
 | Text boxes with no label | Connect a label to the box |
 | Controls that only work with a mouse | Make them work with a keyboard too |
+| No sign of where the keyboard is | Keep a clear focus outline |
+| Tab order that jumps around the page | Follow the page order; no tabindex above 0 |
+| Pale text that is hard to read | A close colour with enough contrast |
+| Fixed widths that make the page scroll sideways | Let items shrink to fit |
+| Fixed heights that cut text off | Let boxes grow with their text |
 
-**Result on our example page:** the code check found **8 problems**: 3 unnamed buttons, 2 unlabelled text boxes and 3 mouse-only choices. The AI could not request a blanket. On the fixed page, the check found **0 problems** and the AI sent the request.
+**Results on our example page:**
+
+- **Screen reader:** the code check found **8 problems**: 3 unnamed buttons, 2 unlabelled text boxes and 3 mouse-only choices. The AI could not request a blanket.
+- **Keyboard only:** 3 choices Tab can't reach, 3 items with no visible focus outline, and 1 place where the order jumps back up the page.
+- **Low vision:** 2 pieces of text that are too faint, 1 box that makes the page scroll sideways at 320 pixels, and 1 line of text that is cut off.
+
+On the fixed page, all three checks found **0 problems** and the AI sent the request.
 
 Open Door is a quick first check for these problems, not a full accessibility audit. Testing with blind people is still the best way to be sure.
 
@@ -44,8 +60,9 @@ Open Door is a quick first check for these problems, not a full accessibility au
 
 - It never submits forms on real websites.
 - It refuses private and internal network addresses, including after a redirect.
+- The keyboard test only presses Tab, never Enter, so it opens and sends nothing.
 - It runs one test at a time, with up to 40 steps or 3 minutes for each.
-- It allows 15 live tests a day in total, and each visitor waits 2 minutes between tests. Recorded tests don't use the AI, so they don't count.
+- It allows 15 live AI tests a day in total, and each visitor waits 2 minutes between them. Keyboard and low vision tests don't use the AI, so they don't count; each visitor waits 20 seconds between them. Recorded tests don't count either.
 
 ## Run it locally
 
@@ -54,8 +71,8 @@ You need Python 3.12 or newer and a [Gemini API key](https://aistudio.google.com
 1. Get the code and create a virtual environment:
 
    ```
-   git clone https://github.com/niha72019/Open-Door.git
-   cd Open-Door
+   git clone https://github.com/niha72019/Open-Door-2.0.git
+   cd Open-Door-2.0
    python -m venv .venv
    ```
 
@@ -76,6 +93,8 @@ You need Python 3.12 or newer and a [Gemini API key](https://aistudio.google.com
    ```
 
 5. Run `python app.py` and open [http://127.0.0.1:5000](http://127.0.0.1:5000).
+
+You can also run each code check on its own, with a file or a link: `python checks.py`, `python keyboard.py` and `python low_vision.py` (each checks `pages/broken.html` unless you give it another page).
 
 ## What's next
 

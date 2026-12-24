@@ -187,10 +187,10 @@ GROUPS = {
 }
 
 
-def group_problems(problems):
+def group_problems(problems, kinds=GROUPS):
     """Gather repeated problems under one plain-English heading."""
     groups = []
-    for kind, words in GROUPS.items():
+    for kind, words in kinds.items():
         items = [item for item in problems if item["kind"] == kind]
         if items:
             one, many = words["title"]

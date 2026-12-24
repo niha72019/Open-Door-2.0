@@ -1,0 +1,449 @@
+"""The visitor with low vision. Zooms the page in and checks it with plain code, no AI.
+
+Run:  python low_vision.py                (checks pages/broken.html)
+      python low_vision.py some/page.html
+
+The page is viewed at 200% zoom, and again 320 pixels wide (the WCAG reflow
+test, like 400% zoom). It checks (a) text contrast against WCAG AA, (b) that
+the page never needs sideways scrolling, and (c) that no text is cut off or
+drawn on top of other text. Text on pictures or gradients can't be measured
+and is counted separately. Not covered: iframes and shadow DOM.
+"""
+import asyncio
+import math
+import sys
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from checks import group_problems
+from keyboard import REVEAL
+from pictures import snapshot
+from safety import open_browser, open_page
+
+SHOWN_PER_KIND = 5  # problems that also get their own step in the split view
+
+# Browser zoom at 200% on a 1280 by 800 screen leaves a 640 by 400 page, drawn
+# with 2 screen pixels for each page pixel. Pictures stay 1280 by 800 either way.
+VIEWS = [
+    {"name": "at 200% zoom", "viewport": {"width": 640, "height": 400}, "zoom": 2,
+     "intro": "Opened the page at 200% zoom. On a 1280-pixel screen, the page is now 640 pixels wide."},
+    {"name": "on a 320-pixel-wide screen", "viewport": {"width": 320, "height": 200}, "zoom": 4,
+     "intro": "Opened the page 320 pixels wide, the WCAG reflow test. That is like 400% zoom, or a small phone."},
+]
+
+LOOK = r"""() => {
+  const lv = window.__lv = {items: []};
+  const ids = new Map();
+  const keep = el => {
+    if (!ids.has(el)) { ids.set(el, lv.items.length); lv.items.push(el); }
+    return ids.get(el);
+  };
+  const SKIP = 'script, style, noscript, template, svg *';
+  const clean = text => (text || '').replace(/\s+/g, ' ').trim();
+  const short = text => { text = clean(text); return text.length > 60 ? text.slice(0, 57) + '…' : text; };
+  const seen = el => el.checkVisibility({visibilityProperty: true, opacityProperty: true});
+  const path = el => {
+    const parts = [];
+    for (let e = el; e && e !== document.body; e = e.parentElement) {
+      let n = 1;
+      for (let s = e.previousElementSibling; s; s = s.previousElementSibling) if (s.tagName === e.tagName) n++;
+      parts.unshift(`${e.tagName.toLowerCase()}:nth-of-type(${n})`);
+    }
+    return parts.join('>') || 'body';
+  };
+  const selector = el => {
+    const part = e => e.id ? '#' + CSS.escape(e.id)
+      : e.tagName.toLowerCase() + (e.classList[0] ? '.' + CSS.escape(e.classList[0]) : '');
+    if (el.id || el.classList.length) return part(el);
+    for (let up = el.parentElement; up && up !== document.body; up = up.parentElement)
+      if (up.id || up.classList.length || ['HEADER', 'NAV', 'MAIN', 'FOOTER', 'ASIDE', 'FORM'].includes(up.tagName))
+        return part(up) + ' ' + part(el);
+    return part(el);
+  };
+  const about = el => ({id: keep(el), path: path(el), selector: selector(el), tag: el.tagName.toLowerCase()});
+  const toPage = r => ({left: r.left + scrollX, top: r.top + scrollY, right: r.right + scrollX, bottom: r.bottom + scrollY});
+  const union = rects => rects.reduce((u, r) => ({left: Math.min(u.left, r.left), top: Math.min(u.top, r.top),
+    right: Math.max(u.right, r.right), bottom: Math.max(u.bottom, r.bottom)}));
+
+  // The part of the page an element shows its contents in, inside its border.
+  const inside = el => {
+    const b = el.getBoundingClientRect();
+    const left = b.left + el.clientLeft + scrollX, top = b.top + el.clientTop + scrollY;
+    return {left, top, right: left + el.clientWidth, bottom: top + el.clientHeight};
+  };
+  // Boxes that hide what doesn't fit, or scroll it out of sight, limit where text shows.
+  const limits = new Map();
+  const visibleArea = el => {
+    if (!el || el === document.documentElement) return null;
+    if (limits.has(el)) return limits.get(el);
+    let area = visibleArea(el.parentElement);
+    const s = getComputedStyle(el);
+    if (s.overflowX !== 'visible' || s.overflowY !== 'visible') {
+      const own = inside(el);
+      if (s.overflowX === 'visible') { own.left = -Infinity; own.right = Infinity; }
+      if (s.overflowY === 'visible') { own.top = -Infinity; own.bottom = Infinity; }
+      area = area ? {left: Math.max(area.left, own.left), top: Math.max(area.top, own.top),
+                     right: Math.min(area.right, own.right), bottom: Math.min(area.bottom, own.bottom)} : own;
+    }
+    limits.set(el, area);
+    return area;
+  };
+
+  // ---- Every visible piece of text, with a box for each line ----
+  const texts = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node; (node = walker.nextNode()) && texts.length < 3000;) {
+    const el = node.parentElement;
+    if (!clean(node.data) || !el || el.matches(SKIP) || !seen(el)) continue;
+    const own = el.getBoundingClientRect();
+    if (own.width <= 2 || own.height <= 2) continue;  // hidden on purpose, for screen readers only
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const rects = [...range.getClientRects()].filter(r => r.width > 0 && r.height > 0).map(toPage);
+    if (!rects.length) continue;
+    const all = union(rects);
+    if (all.right <= 0 || all.bottom <= 0) continue;  // moved off the page on purpose
+    texts.push({node, el, rects, all});
+  }
+
+  // ---- Colours: let the browser paint one pixel, which works for any colour format ----
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  const paint = canvas.getContext('2d', {willReadFrequently: true});
+  const rgba = colour => {
+    paint.clearRect(0, 0, 1, 1);
+    paint.fillStyle = '#000';
+    paint.fillStyle = colour;
+    paint.fillRect(0, 0, 1, 1);
+    const d = paint.getImageData(0, 0, 1, 1).data;
+    return [d[0], d[1], d[2], d[3] / 255];
+  };
+  const over = (top, under) => [0, 1, 2].map(i => top[i] * top[3] + under[i] * (1 - top[3]));
+
+  const contrast = [];
+  let pictures = 0;
+  const start = [scrollX, scrollY];
+  const done = new Set();
+  for (const t of texts) {
+    if (done.has(t.el) || t.el.closest(':disabled')) continue;  // switched-off controls are exempt
+    done.add(t.el);
+    const r = t.rects[0];
+    const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+    // The browser only says what is under a point inside the window, so bring the text into view.
+    if (x < scrollX || x >= scrollX + innerWidth || y < scrollY || y >= scrollY + innerHeight)
+      scrollTo({left: x - innerWidth / 2, top: y - innerHeight / 2, behavior: 'instant'});
+    // Everything drawn at that point, from the top down. The first solid colour under
+    // the text is its background, mixed with any see-through colours above it.
+    const stack = document.elementsFromPoint(x - scrollX, y - scrollY);
+    let layers = stack.includes(t.el) ? stack.slice(stack.indexOf(t.el)) : [];
+    if (!layers.length) for (let e = t.el; e; e = e.parentElement) layers.push(e);
+    const colours = [];
+    let picture = false;
+    for (const layer of layers) {
+      const s = getComputedStyle(layer);
+      if (s.backgroundImage !== 'none' || (layer !== t.el && layer.matches('img, video, canvas, picture, svg, iframe'))) {
+        picture = true;
+        break;
+      }
+      const c = rgba(s.backgroundColor);
+      if (c[3] > 0) colours.push(c);
+      if (c[3] >= 0.999) break;
+    }
+    if (picture) { pictures++; continue; }
+    let background = [255, 255, 255];  // the browser's own background
+    for (const c of colours.reverse()) background = over(c, background);
+    // See-through text and faded parents make text paler.
+    let opacity = 1;
+    for (let e = t.el; e; e = e.parentElement) opacity *= parseFloat(getComputedStyle(e).opacity);
+    const s = getComputedStyle(t.el);
+    const ink = rgba(s.color);
+    contrast.push({...about(t.el), text: short(t.el.innerText || t.node.data),
+      ink: over([ink[0], ink[1], ink[2], ink[3] * opacity], background), background,
+      size: parseFloat(s.fontSize), weight: parseInt(s.fontWeight) || 400});
+  }
+  scrollTo({left: start[0], top: start[1], behavior: 'instant'});
+
+  // ---- Sideways scrolling ----
+  const width = document.documentElement.clientWidth;
+  const pageWidth = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
+  const wide = [];
+  const sticksOut = el => el.getBoundingClientRect().right + scrollX > width + 1;
+  if (pageWidth > width + 1) {
+    const candidates = sticksOut(document.body) ? [document.body] : document.body.querySelectorAll('*');
+    for (const el of candidates) {
+      if (wide.length >= 10) break;
+      if (el.matches(SKIP) || !seen(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1 || !sticksOut(el)) continue;
+      // Report the outermost element that sticks out, not everything inside it.
+      if (el !== document.body && el.parentElement !== document.body && sticksOut(el.parentElement)) continue;
+      let excused = false;  // inside its own scrolling box, or fixed to the window
+      for (let up = el; up && up !== document.body; up = up.parentElement) {
+        const s = getComputedStyle(up);
+        if (s.position === 'fixed' || (up !== el && s.overflowX !== 'visible')) { excused = true; break; }
+      }
+      if (excused) continue;
+      wide.push({...about(el), text: short(el.innerText), right: Math.round(r.right + scrollX)});
+    }
+  }
+
+  // ---- Text cut off by a box too small for it ----
+  const clipped = [];
+  const hides = value => value === 'hidden' || value === 'clip';
+  for (const el of [document.body, ...document.body.querySelectorAll('*')]) {
+    if (clipped.length >= 20) break;
+    if (el.matches(SKIP)) continue;
+    const s = getComputedStyle(el);
+    const cutsX = hides(s.overflowX), cutsY = hides(s.overflowY);
+    if ((!cutsX && !cutsY) || !seen(el)) continue;
+    const b = el.getBoundingClientRect();
+    if (b.width <= 2 || b.height <= 2) continue;
+    const box = inside(el);
+    for (const t of texts) {
+      if (!el.contains(t.node)) continue;
+      const u = t.all;
+      // Text partly inside and partly outside is cut. Text wholly outside, such as
+      // the next slide of a slideshow, is left alone.
+      const cutY = cutsY && ((u.bottom > box.bottom + 3 && u.top < box.bottom - 3) ||
+                             (u.top < box.top - 3 && u.bottom > box.top + 3));
+      const cutX = cutsX && ((u.right > box.right + 3 && u.left < box.right - 3) ||
+                             (u.left < box.left - 3 && u.right > box.left + 3));
+      if (cutX || cutY) {
+        clipped.push({...about(el), text: short(el.innerText || t.node.data)});
+        break;
+      }
+    }
+  }
+
+  // ---- Text drawn on top of other text ----
+  const lines = [];
+  texts.forEach((t, i) => {
+    const area = visibleArea(t.el);
+    for (const r of t.rects) {
+      const v = area ? {left: Math.max(r.left, area.left), top: Math.max(r.top, area.top),
+                        right: Math.min(r.right, area.right), bottom: Math.min(r.bottom, area.bottom)} : r;
+      if (v.right - v.left > 1 && v.bottom - v.top > 1) lines.push({...v, i});
+    }
+  });
+  lines.sort((a, b) => a.top - b.top);
+  const overlaps = [], pairs = new Set();
+  for (let a = 0; a < lines.length && overlaps.length < 10; a++) {
+    for (let b = a + 1; b < lines.length && lines[b].top < lines[a].bottom; b++) {
+      const A = lines[a], B = lines[b];
+      if (A.i === B.i) continue;
+      const w = Math.min(A.right, B.right) - Math.max(A.left, B.left);
+      const h = Math.min(A.bottom, B.bottom) - Math.max(A.top, B.top);
+      if (w <= 3 || h <= 3) continue;
+      const smaller = Math.min((A.right - A.left) * (A.bottom - A.top), (B.right - B.left) * (B.bottom - B.top));
+      if (w * h < 0.3 * smaller) continue;  // lines that only just touch are fine
+      const [ta, tb] = [texts[A.i], texts[B.i]];
+      const key = [A.i, B.i].sort().join();
+      if (pairs.has(key)) continue;
+      pairs.add(key);
+      overlaps.push({...about(ta.el), text: short(ta.node.data), other: short(tb.node.data), otherId: keep(tb.el)});
+    }
+  }
+  return {width, pageWidth, contrast, pictures, wide, clipped, overlaps};
+}"""
+
+GROUPS = {
+    "contrast": {
+        "title": ("1 piece of text is too faint to read", "{n} pieces of text are too faint to read"),
+        "why": "Pale text on a pale background fades away for people with low vision, and for everyone "
+               "in bright sunlight or on a cheap screen.",
+        "how": "Make the text darker, or the background lighter, until the contrast is at least 4.5 to 1 "
+               "(3 to 1 for large text). We suggest a close colour that passes.",
+    },
+    "sideways": {
+        "title": ("1 item makes the page scroll sideways", "{n} items make the page scroll sideways"),
+        "why": "When text is zoomed in or the screen is narrow, people have to scroll left and right "
+               "along every line, and easily lose their place.",
+        "how": "Let things shrink to fit the screen: avoid fixed widths, use max-width: 100% instead, "
+               "and let long text wrap onto the next line.",
+    },
+    "clipped": {
+        "title": ("1 piece of text is cut off", "{n} pieces of text are cut off"),
+        "why": "When text gets bigger, a box with a fixed size hides the words that no longer fit, "
+               "so people never see them.",
+        "how": "Let boxes grow with their text: use min-height instead of height, and don’t use "
+               "overflow: hidden on boxes that hold text.",
+    },
+    "overlap": {
+        "title": ("Text overlaps other text in 1 place", "Text overlaps other text in {n} places"),
+        "why": "Words drawn on top of other words can’t be read by anyone, and people who zoom in "
+               "run into this most.",
+        "how": "Avoid fixed positions for text, so items can move out of each other’s way when there "
+               "is less room.",
+    },
+}
+
+
+def channel(value):
+    """How bright one colour channel (0 to 255) looks, on a straight 0 to 1 scale."""
+    c = value / 255
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def luminance(rgb):
+    """How bright a colour looks, from 0 (black) to 1 (white). Our eyes see green best."""
+    red, green, blue = (channel(c) for c in rgb)
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def contrast(a, b):
+    """The WCAG contrast ratio, from 1 (the same colour) to 21 (black on white)."""
+    lighter, darker = sorted((luminance(a), luminance(b)), reverse=True)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def needed(size, weight):
+    """WCAG AA: large text is at least 24px, or at least 18.66px (14pt) and bold."""
+    return 3.0 if size >= 24 or (size >= 18.66 and weight >= 700) else 4.5
+
+
+def suggest(ink, background, need):
+    """The closest darker (or lighter) version of the text colour that passes."""
+    target = (0, 0, 0) if contrast((0, 0, 0), background) >= contrast((255, 255, 255), background) else (255, 255, 255)
+    for step in range(1, 101):
+        colour = tuple(round(c + (t - c) * step / 100) for c, t in zip(ink, target))
+        if contrast(colour, background) >= need:
+            return colour
+    return None
+
+
+def hex_of(rgb):
+    return "#" + "".join(f"{round(c):02x}" for c in rgb)
+
+
+def ratio_text(ratio, need):
+    """1 decimal place, unless rounding would make a failing ratio look like a pass."""
+    text = f"{ratio:.1f}"
+    return f"{math.floor(ratio * 100) / 100:.2f}" if ratio < need <= float(text) else text
+
+
+def contrast_problem(item):
+    ink, background = [round(c) for c in item["ink"]], [round(c) for c in item["background"]]
+    ratio, need = contrast(ink, background), needed(item["size"], item["weight"])
+    if ratio >= need:
+        return None
+    size = "Large text" if need == 3 else "Text this size"
+    sentence = (f"“{item['text']}” is {hex_of(ink)} on {hex_of(background)}: a contrast of "
+                f"{ratio_text(ratio, need)} to 1. {size} needs at least {need:g} to 1.")
+    better = suggest(ink, background, need)
+    before = f"{item['selector']} {{\n  color: {hex_of(ink)};  /* {ratio_text(ratio, need)} to 1 */\n}}"
+    after = (f"{item['selector']} {{\n  color: {hex_of(better)};  /* {ratio_text(contrast(better, background), need)}"
+             f" to 1 */\n}}") if better else f"/* Change the background of {item['selector']} too. */"
+    return sentence, before, after
+
+
+@asynccontextmanager
+async def look(page_path, real_site, view):
+    is_web = str(page_path).startswith(("http://", "https://"))
+    address = page_path if is_web else Path(page_path).resolve().as_uri()
+    async with open_browser(real_site, viewport=view["viewport"], zoom=view["zoom"]) as context:
+        page = await open_page(context, address)
+        if not is_web:
+            await page.evaluate(REVEAL)
+        yield page, await page.evaluate(LOOK)
+
+
+async def check_low_vision(page_path, real_site=False, on_step=None):
+    """Test one page. Returns everything the results screen needs."""
+    steps, problems, found = [], [], set()
+    checked = pictures = 0
+
+    def add_step(text, problem=False, picture=None, box=None):
+        step = {"action": "", "text": text, "box": box, "problem": problem}
+        steps.append(step)
+        if on_step:
+            on_step(step, picture)
+
+    for view in VIEWS:
+        async with look(page_path, real_site, view) as (page, seen):
+            picture, box = await snapshot(page)
+            add_step(view["intro"], picture=picture, box=box)
+            new = []  # (kind, sentence, item, before, after), each element once across both views
+
+            def report(kind, item, sentence, before=None, after=None):
+                if (kind, item["path"]) not in found:
+                    found.add((kind, item["path"]))
+                    new.append((kind, sentence, item, before, after))
+
+            checked = max(checked, len(seen["contrast"]))
+            pictures = max(pictures, seen["pictures"])
+            for item in seen["contrast"]:
+                result = contrast_problem(item)
+                if result:
+                    report("contrast", item, *result)
+            for item in seen["wide"]:
+                what = f"The box starting “{item['text']}”" if item["text"] else f"A {item['tag']} element"
+                report("sideways", item, f"{what} reaches {item['right']} pixels across, but the page is only "
+                                         f"{seen['width']} pixels wide, so people must scroll sideways.")
+            for item in seen["clipped"]:
+                report("clipped", item, f"“{item['text']}” is cut off {view['name']}: its box is too small "
+                                        f"for the words.")
+            for item in seen["overlaps"]:
+                report("overlap", item, f"“{item['text']}” and “{item['other']}” are drawn on top of each "
+                                        f"other {view['name']}.")
+
+            scrolls = seen["pageWidth"] > seen["width"] + 1
+            summary = (f"Problem: the page is {seen['pageWidth']} pixels wide but the screen is {seen['width']}, "
+                       f"so people must scroll sideways." if scrolls else "The page fits the width, with no "
+                       "sideways scrolling.")
+            add_step(summary, scrolls)
+            shown = {}
+            for kind, sentence, item, before, after in new:
+                problems.append({"kind": kind, "problem": sentence, "step": len(steps) + 1,
+                                 "html": before, "fixed_html": after})
+                shown[kind] = shown.get(kind, 0) + 1
+                if shown[kind] <= SHOWN_PER_KIND:
+                    element = await page.evaluate_handle("i => window.__lv.items[i]", item["id"])
+                    picture, box = await snapshot(page, element, scroll=True)
+                    add_step(f"Problem: {sentence}", True, picture, box)
+                else:
+                    problems[-1]["step"] = None
+            for kind, count in shown.items():
+                if count > SHOWN_PER_KIND:
+                    add_step(f"And {count - SHOWN_PER_KIND} more like this, listed in the results.", True)
+            if not new:
+                add_step("No new problems in this view.")
+
+    groups = group_problems(problems, GROUPS)
+    story = f"Open Door looked at the page at 200% zoom and 320 pixels wide, and checked the contrast of " \
+            f"{checked} piece{'' if checked == 1 else 's'} of text."
+    if pictures:
+        story += (f" {pictures} more {'sits' if pictures == 1 else 'sit'} on pictures or colour gradients, "
+                  f"which code can’t measure, so check {'it' if pictures == 1 else 'those'} by eye.")
+    if not problems:
+        story += " All of it was clear enough, the page fit the screen, and no text was cut off or overlapping."
+    problem_steps = [p["step"] for p in problems if p["step"]]
+    checked_by = ("Checked by code, with no AI. Contrast is worked out from the colours the browser actually "
+                  "draws, using the WCAG formula.")
+    if not str(page_path).startswith(("http://", "https://")):
+        checked_by += " The hidden request form was opened first, so it was checked too."
+    return {
+        "done": not problems,
+        "ended": "finished",
+        "story": story,
+        "checked_by": checked_by,
+        "key_step": min(problem_steps) if problem_steps else len(steps),
+        "key_step_is_alert": bool(problem_steps),
+        "groups": groups,
+        "steps": steps,
+    }
+
+
+def print_step(step, picture):
+    print(("  ! " if step["problem"] else "    ") + step["text"])
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    report = asyncio.run(check_low_vision(sys.argv[1] if len(sys.argv) > 1 else "pages/broken.html",
+                                          on_step=print_step))
+    print("\nRESULT:", "NO PROBLEMS" if report["done"] else "PROBLEMS FOUND")
+    print(report["story"])
+    for group in report["groups"]:
+        print(f"\n{group['title']}")
+        for item in group["items"]:
+            print("  -", item["problem"])

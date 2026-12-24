@@ -156,12 +156,16 @@ async def _launch(**options):
 
 
 @asynccontextmanager
-async def open_browser(real_site=False, show=False, bypass_csp=False):
-    """Yield a fresh browser context, locked down when the site is not ours."""
+async def open_browser(real_site=False, show=False, bypass_csp=False, viewport=VIEWPORT, zoom=1):
+    """Yield a fresh browser context, locked down when the site is not ours.
+
+    A zoom of 2 with half the usual viewport looks exactly like browser zoom at 200%.
+    """
     options = {"headless": not show, "slow_mo": 300 if show else 0}
+    size = {"viewport": viewport, "device_scale_factor": zoom}
     if not real_site:
         async with _launch(**options) as browser:
-            yield await browser.new_context(viewport=VIEWPORT)
+            yield await browser.new_context(**size)
         return
 
     proxy = await asyncio.start_server(_proxy, "127.0.0.1", 0)
@@ -174,7 +178,7 @@ async def open_browser(real_site=False, show=False, bypass_csp=False):
             args=["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
         ) as browser:
             context = await browser.new_context(
-                viewport=VIEWPORT, service_workers="block", accept_downloads=False, bypass_csp=bypass_csp
+                **size, service_workers="block", accept_downloads=False, bypass_csp=bypass_csp
             )
             await context.add_init_script(BLOCK_FORMS)
             await context.route("**/*", _only_get)

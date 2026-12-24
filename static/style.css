@@ -65,6 +65,8 @@ legend { padding: 0; margin-bottom: 8px; }
 .option input { position: absolute; left: 14px; top: 50%; translate: 0 -50%; width: 18px; height: 18px; margin: 0; accent-color: var(--berry); }
 .option label { display: block; padding: 8px 14px 8px 44px; background: white; border: 2px solid var(--edge); border-radius: 10px; cursor: pointer; }
 .option input:checked + label { border-color: var(--berry); background: #fbeeea; font-weight: 600; }
+#personas { margin-bottom: 14px; }
+#personas label span { display: block; color: var(--quiet); font-size: .95rem; font-weight: 400; }
 #site-tasks { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; }
 #site-tasks > .field-label, #site-tasks > input { grid-column: 1 / -1; }
 #site-tasks > .field-label { margin-top: 4px; }
@@ -104,6 +106,8 @@ legend { padding: 0; margin-bottom: 8px; }
 .log li { padding: 8px 10px; border-bottom: 1px solid #eee4d6; overflow-wrap: anywhere; }
 .log li.speaking { background: #fbe9c4; }
 .log b { color: var(--pine); }
+.log li.problem { box-shadow: inset 4px 0 var(--berry); background: #fbeeea; }
+.log li.problem.speaking { background: #fbe9c4; }
 
 #results { margin-top: 30px; }
 .verdict { display: grid; grid-template-columns: 1.15fr 1fr; gap: 28px; align-items: center; border-top: 10px solid var(--berry); }
@@ -118,7 +122,11 @@ figcaption { margin-top: 8px; font-size: .95rem; overflow-wrap: anywhere; }
 #problem-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 16px; }
 #problem-list h3 { font-size: 1.35rem; color: var(--berry); }
 .advice { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 12px 0 16px; }
-.advice h4, .code h4 { margin: 0 0 4px; font-size: 1rem; }
+.advice h4, .code h4, .where h4 { margin: 0 0 4px; font-size: 1rem; }
+.advice pre { margin-top: 8px; }
+.where { margin-bottom: 16px; }
+.where ul { margin: 0; padding-left: 1.2em; }
+.where li + li { margin-top: 4px; }
 .code > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin-top: 18px; }
 .code p { grid-column: 1 / -1; }
 pre { margin: 0; padding: 10px 14px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font: .86rem/1.5 Consolas, "Cascadia Mono", monospace; }

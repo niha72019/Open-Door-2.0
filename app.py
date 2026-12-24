@@ -16,6 +16,8 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from agent import GOAL, MAX_STEPS, AIUnavailable, run_test
 from checks import group_problems
+from keyboard import MAX_TABS, check_keyboard
+from low_vision import check_low_vision
 from safety import SiteError, check_link
 
 ROOT = Path(__file__).parent
@@ -24,10 +26,18 @@ EXAMPLES = {
     "fixed": {"title": "Our example, fixed: the same charity after repairs", "path": ROOT / "pages/fixed.html"},
 }
 TASKS = ["Find how to donate", "Find the contact page", "Find how to ask for help"]
+# Who the page is tested for. Only the screen reader test uses the AI.
+PERSONAS = {
+    "screen-reader": {"check": None, "limit": MAX_STEPS},
+    "keyboard": {"check": check_keyboard, "limit": MAX_TABS, "task": "Press Tab through the page, with no mouse"},
+    "low-vision": {"check": check_low_vision, "limit": None,
+                   "task": "Read the page at 200% zoom and 320 pixels wide"},
+}
 RECORDINGS = ROOT / "recordings"
 TIME_LIMIT = 300  # seconds, so a silent AI service cannot block later tests
 TESTS_PER_DAY = 15
 WAIT_SECONDS = 120  # for each visitor, counted from the end of their last test
+CHECK_WAIT_SECONDS = 20  # the same, for tests without the AI, which cost nothing to run
 USAGE_FILE = ROOT / "usage.json"  # keeps the daily count when the app restarts
 
 load_dotenv(ROOT / ".env")
@@ -39,7 +49,8 @@ current = {"id": 0, "running": False}
 screenshots = {}
 control = {}  # what is needed to stop the current test
 stop_guard = threading.Lock()
-last_tests = {}  # visitor -> when their last test ended
+last_tests = {}  # visitor -> when their last AI test ended
+last_checks = {}  # visitor -> when their last test of any kind ended
 
 
 def read_usage():
@@ -53,21 +64,28 @@ def read_usage():
 usage = read_usage()
 
 
-def why_not_now(person):
+def why_not_now(person, uses_ai):
     """The reason this visitor cannot start a live test now, or None."""
+    now = time.monotonic()
+    for ended, wait in ((last_tests, WAIT_SECONDS), (last_checks, CHECK_WAIT_SECONDS)):
+        for old in [name for name, when in ended.items() if now - when >= wait]:
+            del ended[old]
+    if not uses_ai:
+        if person in last_checks:
+            left = max(1, round(last_checks[person] + CHECK_WAIT_SECONDS - now))
+            return f"Please wait {left} more second{'' if left == 1 else 's'} before your next test."
+        return None
     today = f"{datetime.now(timezone.utc):%Y-%m-%d}"
     if usage["day"] != today:
         usage.update(day=today, tests=0)
     can_watch = any(find_recording(site) for site in EXAMPLES)
     if usage["tests"] >= TESTS_PER_DAY:
-        return (f"All {TESTS_PER_DAY} live tests for today have been used. Please come back tomorrow"
-                + (", or try “Watch a recorded test” below." if can_watch else "."))
-    now = time.monotonic()
-    for old in [name for name, ended in last_tests.items() if now - ended >= WAIT_SECONDS]:
-        del last_tests[old]
+        return (f"All {TESTS_PER_DAY} live AI tests for today have been used. Please come back tomorrow, "
+                "or test for keyboard-only or low vision visitors, which don’t use the AI"
+                + (". You can also watch a recorded test below." if can_watch else "."))
     if person in last_tests:
         left = max(1, round(last_tests[person] + WAIT_SECONDS - now))
-        return (f"Please wait {left} more second{'' if left == 1 else 's'} before your next live test."
+        return (f"Please wait {left} more second{'' if left == 1 else 's'} before your next live AI test."
                 + (" You can watch a recorded test while you wait." if can_watch else ""))
     return None
 
@@ -99,20 +117,27 @@ def run_in_background(test, pictures, page, goal, control, person):
             if test["stopping"]:
                 raise asyncio.CancelledError
             control.update(loop=loop, task=asyncio.current_task())
+        check = PERSONAS[test["persona"]]["check"]
+        if check:
+            work = check(page, real_site=test["real_site"], on_step=on_step)
+        else:
+            work = run_test(page, goal=goal, real_site=test["real_site"], on_step=on_step)
         try:
-            return await asyncio.wait_for(
-                run_test(page, goal=goal, real_site=test["real_site"], on_step=on_step), TIME_LIMIT
-            )
+            return await asyncio.wait_for(work, TIME_LIMIT)
         finally:
             with stop_guard:
                 control.pop("task")
 
+    uses_ai = test["persona"] == "screen-reader"
     try:
         report = asyncio.run(run())
         if test["stopping"]:
             raise asyncio.CancelledError
-        test["report"] = describe(report)
-        test["recorded"] = save_recording(test, pictures, goal)
+        if uses_ai:
+            test["report"] = describe(report)
+            test["recorded"] = save_recording(test, pictures, goal)
+        else:
+            test["report"] = {key: value for key, value in report.items() if key != "steps"}
     except asyncio.CancelledError:
         test["stopped"] = True
     except SiteError as error:
@@ -127,7 +152,9 @@ def run_in_background(test, pictures, page, goal, control, person):
         print("Test failed:", type(error).__name__, "-", error)
         test["error"] = "The test could not finish. Please try again in a minute."
     finally:
-        last_tests[person] = time.monotonic()
+        last_checks[person] = time.monotonic()
+        if uses_ai:
+            last_tests[person] = last_checks[person]
         test["running"] = False
         one_at_a_time.release()
 
@@ -180,6 +207,10 @@ def start_test():
     global current, screenshots, control
     choice = request.get_json(silent=True) or {}
     site = choice.get("site")
+    persona = choice.get("persona") or "screen-reader"
+    if persona not in PERSONAS:
+        return jsonify(message="Choose who the page should be tested for."), 400
+    uses_ai = persona == "screen-reader"
     if site in EXAMPLES:
         page, title, task, goal = EXAMPLES[site]["path"], EXAMPLES[site]["title"], "Request 2 blankets", GOAL
     elif site == "link":
@@ -187,7 +218,7 @@ def start_test():
         link = str(choice.get("link") or "").strip()
         if not link:
             return jsonify(message="Paste a website link, or choose one of our examples.", field="link"), 400
-        if not task:
+        if uses_ai and not task:
             return jsonify(message="Choose a task, or type your own.", field="own-task"), 400
         try:
             page = title = check_link(link)
@@ -195,20 +226,24 @@ def start_test():
             return jsonify(message=str(error), field="link"), 400
     else:
         return jsonify(message="Choose a website to test."), 400
+    if not uses_ai:
+        task = goal = PERSONAS[persona]["task"]
 
     if not one_at_a_time.acquire(blocking=False):
         return jsonify(message="A test is already running"), 409
     person = request.remote_addr
-    refusal = why_not_now(person)
+    refusal = why_not_now(person, uses_ai)
     if refusal:
         one_at_a_time.release()
         return jsonify(message=refusal), 429
-    count_test()
+    if uses_ai:
+        count_test()
     screenshots = {}
     control = {"key": secrets.token_urlsafe()}
     number = current["id"] + 1
     current = {
         "id": number, "running": True, "site": site, "title": title, "task": task,
+        "persona": persona, "limit": PERSONAS[persona]["limit"],
         "real_site": site == "link", "steps": [], "report": None, "error": None,
         "pictures": f"/picture/{number}", "recorded": False,
         "stopping": False, "stopped": False,

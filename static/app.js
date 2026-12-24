@@ -2,6 +2,29 @@ const $ = id => document.getElementById(id);
 const speech = window.speechSynthesis;
 const CODE_LIMIT = 8;
 
+// The words that change with who the page is tested for.
+const PERSONAS = {
+  "screen-reader": {
+    log: "What a blind visitor hears",
+    outline: "The pink outline shows where the keyboard is.",
+  },
+  "keyboard": {
+    log: "Where the keyboard goes",
+    outline: "The pink outline shows where the keyboard is.",
+    verdict: ["A keyboard-only visitor could use this page", "A keyboard-only visitor would run into problems on this page"],
+    none: "Everything clickable could be reached with Tab, each item showed where the keyboard was, " +
+      "nothing trapped the keyboard, and the order followed the page.",
+  },
+  "low-vision": {
+    log: "What the checks found",
+    outline: "The pink outline shows the problem described in the step.",
+    verdict: ["A visitor with low vision could read this page", "A visitor with low vision would struggle to read this page"],
+    none: "All the text we could measure was dark enough, nothing made the page scroll sideways, " +
+      "and no text was cut off or overlapping.",
+  },
+};
+const personaOf = test => PERSONAS[test.persona] ? test.persona : "screen-reader";
+
 let steps = [];
 let testRunning = false;
 let watching = false;
@@ -21,16 +44,32 @@ function bringIntoView(el) {
 // ---- Choosing a website and a task ----
 
 let site = "link";
+let persona = "screen-reader";
+
+// Only the AI needs a task. The other visitors are checked in the same way on every page.
+function showTasks() {
+  const ai = persona === "screen-reader";
+  $("example-tasks").hidden = !ai || site === "link";
+  $("site-tasks").hidden = !ai || site !== "link";
+}
 
 function chooseSite(choice) {
   site = choice;
   $("try-broken").setAttribute("aria-pressed", choice === "broken");
   $("try-fixed").setAttribute("aria-pressed", choice === "fixed");
-  $("example-tasks").hidden = choice === "link";
-  $("site-tasks").hidden = choice !== "link";
+  showTasks();
   if (choice !== "link") $("link").value = "";
   showAlert("");
 }
+
+for (const option of document.querySelectorAll("[name=persona]")) {
+  option.onchange = () => {
+    persona = option.value;
+    showTasks();
+  };
+}
+persona = document.querySelector("[name=persona]:checked").value;  // kept by the browser on reload
+showTasks();
 
 function showAlert(message, field) {
   $("alert").textContent = message;
@@ -117,15 +156,19 @@ function addSteps(test) {
   const fresh = test.steps.slice(steps.length);
   for (const step of fresh) {
     steps.push(step);
-    const row = make("li");
-    row.append(make("b", "", `Step ${steps.length}:`), ` ${step.action}, heard “${step.heard}”`);
+    const row = make("li", step.problem ? "problem" : "");
+    const said = step.heard === undefined ? ` ${step.text}` : ` ${step.action}, heard “${step.heard}”`;
+    row.append(make("b", "", `Step ${steps.length}:`), said);
     $("steps").append(row);
     if (!listening) showInLog(row);
   }
   if (fresh.length && showPicture($("screen"), $("outline"), test.pictures, steps.length))
     $("screen-wait").hidden = true;
-  $("counter").textContent = steps.length
-    ? `Step ${steps.length} of ${test.total || `up to ${$("counter").dataset.max}`}` : "Waiting for the first step…";
+  // Recordings were all made with the AI, before tests had their own limit.
+  const limit = "limit" in test ? test.limit : Number($("counter").dataset.max);
+  const total = test.total || (limit && `up to ${limit}`);
+  $("counter").textContent = !steps.length ? "Waiting for the first step…"
+    : total ? `Step ${steps.length} of ${total}` : `Step ${steps.length}`;
   speakNext();
 }
 
@@ -137,8 +180,12 @@ function reset(test) {
   const recorded = Boolean(test.recorded_on);
   document.body.classList.toggle("replay", recorded);
   $("playback").hidden = !recorded;
+  const who = personaOf(test);
+  $("hear-title").textContent = PERSONAS[who].log;
+  $("outline-note").textContent = PERSONAS[who].outline;
+  $("listen").hidden = !speech || who !== "screen-reader";
   $("run-title").textContent = recorded ? test.title : `Testing: ${test.title}`;
-  $("run-task").textContent = `Task: ${test.task}` +
+  $("run-task").textContent = `${who === "screen-reader" ? "Task" : "Check"}: ${test.task}` +
     (recorded ? `. Recorded on ${test.recorded_on}, and no AI is running now.` : "");
   $("screen").hidden = $("outline").hidden = true;
   $("screen-wait").hidden = false;
@@ -203,13 +250,28 @@ function codeSection(group) {
   return section;
 }
 
-function advice(title, text) {
+function advice(title, text, code) {
   const part = make("div");
   part.append(make("h4", "", title), make("p", "", text));
+  if (code) {
+    const box = make("pre", "after");
+    box.append(make("code", "", code));
+    part.append(box);
+  }
   return part;
 }
 
-function showProblems(groups, realSite) {
+function whereFound(group) {
+  const part = make("div", "where");
+  const list = make("ul");
+  for (const item of group.items.slice(0, CODE_LIMIT)) list.append(make("li", "", item.problem));
+  part.append(make("h4", "", "Where we found it"), list);
+  const more = group.items.length - CODE_LIMIT;
+  if (more > 0) part.append(make("p", "quiet", `And ${more} more like these.`));
+  return part;
+}
+
+function showProblems(groups, realSite, who) {
   const where = realSite ? "on the first page" : "on this page";
   if (!groups) {
     $("problems-title").textContent = "We couldn’t check this page’s code";
@@ -217,15 +279,18 @@ function showProblems(groups, realSite) {
     return;
   }
   $("problems-title").textContent = groups.length ? "What to fix" : "No problems found by the code check";
+  const none = PERSONAS[who].none ||
+    `We found no unnamed buttons, links or text boxes ${where}, and nothing that needs a mouse.`;
   $("problems-note").textContent = groups.length
-    ? `Found ${where} by code, not by the AI.`
-    : `We found no unnamed buttons, links or text boxes ${where}, and nothing that needs a mouse. ` +
-      "Other kinds of problems are still possible.";
+    ? `Found ${where} by code, not by the AI.` : `${none} Other kinds of problems are still possible.`;
   for (const group of groups) {
     const item = make("li", "card");
     const parts = make("div", "advice");
-    parts.append(advice("Why this matters", group.why), advice("How to fix it", group.how));
-    item.append(make("h3", "", group.title), parts, codeSection(group));
+    parts.append(advice("Why this matters", group.why), advice("How to fix it", group.how, group.fix_code));
+    item.append(make("h3", "", group.title), parts);
+    if (who !== "screen-reader") item.append(whereFound(group));
+    const coded = group.items.filter(found => found.html && found.fixed_html);
+    if (coded.length) item.append(codeSection({...group, items: coded}));
     $("problem-list").append(item);
   }
 }
@@ -253,15 +318,17 @@ function showEnd(test) {
     return;
   }
   showAlert("");
-  const {done, ended, story, key_step, key_step_is_alert, groups} = test.report;
+  const {done, ended, story, key_step, key_step_is_alert, groups, checked_by} = test.report;
+  const who = personaOf(test);
   const result = `blind visitor ${done ? "could" : "could not"} finish this task`;
-  const verdict = test.real_site ? `The AI reports that a ${result}` : `A ${result}`;
+  let verdict = test.real_site ? `The AI reports that a ${result}` : `A ${result}`;
+  if (who !== "screen-reader") verdict = PERSONAS[who].verdict[done ? 0 : 1];
   const limits = {steps: "our step limit", time: "our 3-minute limit"};
-  const limit = !done && limits[ended]
+  const limit = !done && !checked_by && limits[ended]
     ? `It stopped at ${limits[ended]}, so more time might have helped. ` : "";
-  const source = test.real_site
+  const source = checked_by || (test.real_site
     ? "On a real website we can’t confirm the result with code, so treat it as the AI’s opinion."
-    : "Confirmed by code: we checked whether the example page received the request.";
+    : "Confirmed by code: we checked whether the example page received the request.");
   $("verdict").textContent = verdict;
   $("verdict-card").classList.toggle("done", done);
   $("story").textContent = story;
@@ -269,11 +336,14 @@ function showEnd(test) {
   $("counter").textContent = `${steps.length} steps in total`;
   const pictured = steps.length > 0 && showPicture($("key-screen"), $("key-outline"), test.pictures, key_step);
   $("key-figure").hidden = !pictured;
-  if (pictured) {
+  if (pictured && who === "screen-reader") {
     const label = done ? "Where it finished" : key_step_is_alert ? "Where it got stuck" : "Where it stopped";
     $("key-caption").textContent = `${label}, step ${key_step}: heard “${steps[key_step - 1].heard}”`;
+  } else if (pictured) {
+    const label = key_step_is_alert ? "The first problem" : "The last step";
+    $("key-caption").textContent = `${label}, step ${key_step}: ${steps[key_step - 1].text}`;
   }
-  showProblems(groups, test.real_site);
+  showProblems(groups, test.real_site, who);
   $("results").hidden = false;
   $("status").textContent = `${test.recorded_on ? "Recorded test" : "Test"} finished. ${verdict}. The results are below.`;
   $("playback").hidden = true;
@@ -357,7 +427,7 @@ $("start").onsubmit = async event => {
     const reply = await fetch("/test", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({site, link: $("link").value, task}),
+      body: JSON.stringify({site, persona, link: $("link").value, task}),
     });
     const {message, field, id, stop_key} = await reply.json();
     if (reply.ok) {

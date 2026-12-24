@@ -15,6 +15,10 @@
   .choice { display: inline-block; padding: 10px 18px; margin-right: 8px; border: 2px solid #14213d; border-radius: 8px; cursor: pointer; background: white; color: inherit; font: inherit; }
   .choice.picked { background: #14213d; color: white; }
   .send { font-size: 16px; padding: 12px 20px; cursor: pointer; }
+  .note { color: #4a5563; }
+  .small-print { color: #5b6573; font-size: 13px; }
+  .appeal { max-width: 520px; padding: 10px 14px; background: #fff4d6; border-radius: 8px; }
+  .hours { min-height: 1.4em; }
   [hidden] { display: none; }
 </style>
 </head>
@@ -26,7 +30,9 @@
 </header>
 <main>
   <h1>Free blankets this winter</h1>
-  <p>Tap the blanket to request one. We deliver the same evening.</p>
+  <p class="note">Tap the blanket to request one. We deliver the same evening.</p>
+  <p class="appeal">Winter appeal: 1,240 blankets given out so far this year.</p>
+  <p class="hours">Deliveries every evening, 6 pm to 10 pm.</p>
 
   <div class="icons">
     <button id="share" aria-label="Share"><span aria-hidden="true">📤</span></button>
@@ -44,6 +50,7 @@
       <button type="button" class="choice" data-count="3" aria-pressed="false">3</button>
     </div>
 
+    <p class="small-print">We only use your details to deliver your blankets.</p>
     <button class="send" type="submit">Send request</button>
   </form>
 
