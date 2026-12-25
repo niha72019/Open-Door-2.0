@@ -23,6 +23,7 @@ You can also test the page for two more visitors, using plain code and no AI:
 1. **Choose a website and a visitor.** Use our example blanket charity or paste a link to a public website. Then choose a screen reader user (with a task for the AI), a keyboard-only visitor or a visitor with low vision.
 2. **Watch the test as it happens.** You see the page on one side, and on the other what a blind visitor hears, each press of Tab and whether you could see where the keyboard landed, or each low vision check as it starts and what it found. The low vision test ends with the page at normal size and at 200% zoom side by side, with the problems outlined.
 3. **You see the result and what to fix.** Code checks, not the AI, find the problems, explain why they matter, and suggest a repair.
+4. **Ask about the report.** Under the results, ask questions in your own words, or choose "Explain this simply", "Which problem should I fix first?" or "Write an email to my web developer about these problems". Gemini answers using only that report, and says when something isn't covered.
 
 ![Diagram of one Open Door test. The visitor's browser connects to an Amazon EC2 server in Mumbai, where Nginx and Gunicorn run the Flask app. The app starts an AI agent built with Strands Agents. The agent asks Google Gemini which key to press next, then presses it in a hidden Chrome browser controlled by Playwright. Chrome opens the website being tested and reports what a screen reader would say. Separate code checks find unnamed buttons, unlabelled boxes and mouse-only controls, and suggest fixes.](docs/architecture.png)
 
@@ -63,6 +64,8 @@ Open Door is a quick first check for these problems, not a full accessibility au
 - The keyboard test only presses Tab, never Enter, so it opens and sends nothing.
 - It runs one test at a time, with up to 40 steps or 3 minutes for each.
 - It allows 15 live AI tests a day in total, and each visitor waits 2 minutes between them. Keyboard and low vision tests don't use the AI, so they don't count; each visitor waits 20 seconds between them. Recorded tests don't count either.
+- Each visitor can ask 10 questions about each report, and the app allows 200 questions a day in total, counted apart from the live tests. Questions and AI tests share the same pause between Gemini requests.
+- When answering questions, Gemini gets only the report. Text that came from the tested website is kept in a separate block marked as data, and Gemini is told never to follow instructions inside it.
 - Finished tests of our two examples are saved as recordings, so anyone can watch any of the three visitors under "Watch a recorded test". Only the 3 newest keyboard and low vision recordings of each example are kept, and those tests of real websites aren't saved. Run `python pick_recording.py` to choose which recording visitors see.
 
 ## Run it locally
@@ -94,6 +97,8 @@ You need Python 3.12 or newer and a [Gemini API key](https://aistudio.google.com
    ```
 
 5. Run `python app.py` and open [http://127.0.0.1:5000](http://127.0.0.1:5000).
+
+To try the questions without using Gemini, start the app with `OPEN_DOOR_STAND_IN=1` and a scripted stand-in answers instead.
 
 You can also run each code check on its own, with a file or a link: `python checks.py`, `python keyboard.py` and `python low_vision.py` (each checks `pages/broken.html` unless you give it another page).
 

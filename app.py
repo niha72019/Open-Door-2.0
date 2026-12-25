@@ -4,10 +4,12 @@ Run:  python app.py      then open http://127.0.0.1:5000
 """
 import asyncio
 import json
+import re
 import secrets
 import shutil
 import threading
 import time
+from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -15,7 +17,8 @@ from dotenv import load_dotenv
 from flask import Flask, Response, abort, jsonify, render_template, request, send_from_directory
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from agent import GOAL, MAX_STEPS, AIUnavailable, run_test
+from agent import GOAL, MAX_STEPS, AIUnavailable, gemini_wait, run_test
+from ask import ASK_LIMIT, QUICK_QUESTIONS, AskError, answer
 from checks import group_problems
 from keyboard import MAX_TABS, check_keyboard
 from low_vision import check_low_vision
@@ -42,7 +45,9 @@ TIME_LIMIT = 300  # seconds, so a silent AI service cannot block later tests
 TESTS_PER_DAY = 15
 WAIT_SECONDS = 120  # for each visitor, counted from the end of their last test
 CHECK_WAIT_SECONDS = 20  # the same, for tests without the AI, which cost nothing to run
-USAGE_FILE = ROOT / "usage.json"  # keeps the daily count when the app restarts
+USAGE_FILE = ROOT / "usage.json"  # keeps the daily counts when the app restarts
+QUESTIONS_PER_DAY = 200  # questions about reports, counted apart from the live tests
+ASK_WAIT_LIMIT = 30  # seconds; a question waiting longer for its turn is turned away
 
 load_dotenv(ROOT / ".env")
 app = Flask(__name__)
@@ -55,17 +60,27 @@ control = {}  # what is needed to stop the current test
 stop_guard = threading.Lock()
 last_tests = {}  # visitor -> when their last AI test ended
 last_checks = {}  # visitor -> when their last test of any kind ended
+finished = OrderedDict()  # report key -> a finished live test, for questions about it
+chats = OrderedDict()  # (visitor, report key) -> their questions and answers
+asking = set()  # visitors waiting for an answer
+chat_guard = threading.Lock()
 
 
 def read_usage():
     try:
         usage = json.loads(USAGE_FILE.read_text(encoding="utf-8"))
-        return {"day": str(usage["day"]), "tests": int(usage["tests"])}
+        return {"day": str(usage["day"]), "tests": int(usage["tests"]), "questions": int(usage.get("questions", 0))}
     except (OSError, ValueError, KeyError, TypeError):
-        return {"day": "", "tests": 0}
+        return {"day": "", "tests": 0, "questions": 0}
 
 
 usage = read_usage()
+
+
+def new_day():
+    today = f"{datetime.now(timezone.utc):%Y-%m-%d}"
+    if usage["day"] != today:
+        usage.update(day=today, tests=0, questions=0)
 
 
 def why_not_now(person, uses_ai):
@@ -79,9 +94,7 @@ def why_not_now(person, uses_ai):
             left = max(1, round(last_checks[person] + CHECK_WAIT_SECONDS - now))
             return f"Please wait {left} more second{'' if left == 1 else 's'} before your next test."
         return None
-    today = f"{datetime.now(timezone.utc):%Y-%m-%d}"
-    if usage["day"] != today:
-        usage.update(day=today, tests=0)
+    new_day()
     can_watch = any(find_recording(site, who) for site in EXAMPLES for who in PERSONAS)
     if usage["tests"] >= TESTS_PER_DAY:
         return (f"All {TESTS_PER_DAY} live AI tests for today have been used. Please come back tomorrow, "
@@ -94,8 +107,8 @@ def why_not_now(person, uses_ai):
     return None
 
 
-def count_test():
-    usage["tests"] += 1
+def count(kind):
+    usage[kind] += 1
     try:
         USAGE_FILE.write_text(json.dumps(usage), encoding="utf-8")
     except OSError as error:
@@ -144,6 +157,7 @@ def run_in_background(test, pictures, page, goal, control, person):
         # Code checks of real sites cost nothing, so recording them all could fill the disk.
         if uses_ai or test["site"] in EXAMPLES:
             test["recorded"] = save_recording(test, pictures, goal)
+        remember(test)
     except asyncio.CancelledError:
         test["stopped"] = True
     except SiteError as error:
@@ -206,6 +220,30 @@ def recordings_of(site, persona):
     return sorted(found, reverse=True)
 
 
+def remember(test):
+    """Keep a finished live test, so people can ask about it after the next one starts."""
+    key = f"live-{test['id']}"
+    finished[key] = {name: test[name] for name in ("site", "persona", "title", "task", "real_site", "report")}
+    while len(finished) > 20:
+        finished.popitem(last=False)
+    test["report_key"] = key
+
+
+def find_report(key):
+    """A finished test by its report key: a recent live test or a recording."""
+    key = str(key or "")
+    if key in finished:
+        return finished[key]
+    name = key.removeprefix("rec-")
+    if key.startswith("rec-") and re.fullmatch(r"[A-Za-z0-9_-]+", name):
+        try:
+            return {"persona": "screen-reader",
+                    **json.loads((RECORDINGS / name / "test.json").read_text(encoding="utf-8"))}
+        except (OSError, ValueError):
+            pass
+    return None
+
+
 def find_recording(site, persona):
     """The chosen recording of an example for one visitor, or else the newest one."""
     chosen = [RECORDINGS / f"example-{site}-{persona}"]
@@ -259,7 +297,7 @@ def start_test():
         one_at_a_time.release()
         return jsonify(message=refusal), 429
     if uses_ai:
-        count_test()
+        count("tests")
     screenshots = {}
     control = {"key": secrets.token_urlsafe()}
     number = current["id"] + 1
@@ -267,7 +305,7 @@ def start_test():
         "id": number, "running": True, "site": site, "title": title, "task": task,
         "persona": persona, "limit": PERSONAS[persona]["limit"],
         "real_site": site == "link", "steps": [], "report": None, "error": None,
-        "pictures": f"/picture/{number}", "recorded": False,
+        "pictures": f"/picture/{number}", "recorded": False, "report_key": None,
         "stopping": False, "stopped": False,
     }
     details = (current, screenshots, page, goal, control, person)
@@ -308,7 +346,56 @@ def recording(site, persona):
     if not folder:
         return jsonify(message="There is no recording of this test yet."), 404
     details = json.loads((folder / "test.json").read_text(encoding="utf-8"))
-    return jsonify({"persona": "screen-reader", **details, "pictures": f"/recorded/{folder.name}"})
+    return jsonify({"persona": "screen-reader", **details, "pictures": f"/recorded/{folder.name}",
+                    "report_key": f"rec-{folder.name}"})
+
+
+@app.get("/ask")
+def chat_so_far():
+    key = request.args.get("report")
+    if not find_report(key):
+        return jsonify(message="This report is no longer available. Run the test again to ask about it."), 404
+    history = chats.get((request.remote_addr, key), [])
+    return jsonify(history=history, left=ASK_LIMIT - len(history), quick=QUICK_QUESTIONS)
+
+
+@app.post("/ask")
+def ask_about_report():
+    choice = request.get_json(silent=True) or {}
+    key, person = choice.get("report"), request.remote_addr
+    test = find_report(key)
+    if not test:
+        return jsonify(message="This report is no longer available. Run the test again to ask about it."), 404
+    with chat_guard:
+        history = chats.get((person, key), [])
+        new_day()
+        if len(history) >= ASK_LIMIT:
+            refusal = f"You’ve asked all {ASK_LIMIT} questions about this report."
+        elif usage["questions"] >= QUESTIONS_PER_DAY:
+            refusal = "All of today’s questions have been used. Please come back tomorrow."
+        elif person in asking:
+            refusal = "Please wait for the answer to your last question."
+        elif gemini_wait() > ASK_WAIT_LIMIT:
+            refusal = "The AI is busy right now. Please try again in a minute."
+        else:
+            refusal = None
+            asking.add(person)
+    if refusal:
+        return jsonify(message=refusal, left=ASK_LIMIT - len(history)), 429
+    try:
+        question, reply = answer(test, history, choice.get("question"))
+    except AskError as error:
+        return jsonify(message=str(error), left=ASK_LIMIT - len(history)), 400
+    finally:
+        with chat_guard:
+            asking.discard(person)
+    with chat_guard:
+        history = chats.pop((person, key), []) + [{"question": question, "answer": reply}]
+        chats[(person, key)] = history  # moved to the end, so the oldest chats are dropped first
+        while len(chats) > 500:
+            chats.popitem(last=False)
+        count("questions")
+    return jsonify(answer=reply, question=question, left=ASK_LIMIT - len(history))
 
 
 @app.get("/recorded/<folder>/<int:step>.jpg")

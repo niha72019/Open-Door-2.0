@@ -6,6 +6,7 @@ Watch it work:  python agent.py --show
 import asyncio
 import os
 import sys
+import threading
 import time
 
 from dotenv import load_dotenv
@@ -149,13 +150,31 @@ async def summarize(model, goal, steps, ending):
         return f"The AI stopped after {len(steps)} steps. {ending[0].upper()}{ending[1:]}."
 
 
-class PacedGemini(GeminiModel):
-    next_start = 0.0
+_next_start = 0.0
+_turns = threading.Lock()
 
+
+def reserve_gemini_turn():
+    """Book the next free moment for a Gemini request, and return the seconds to wait for it.
+
+    AI tests and questions about reports share this, so requests stay spaced out.
+    """
+    global _next_start
+    with _turns:
+        now = time.monotonic()
+        start = max(now, _next_start)
+        _next_start = start + SECONDS_BETWEEN_REQUESTS
+        return start - now
+
+
+def gemini_wait():
+    """Seconds until a new Gemini request could start, without booking it."""
+    return max(0.0, _next_start - time.monotonic())
+
+
+class PacedGemini(GeminiModel):
     async def stream(self, *args, **kwargs):
-        pause = PacedGemini.next_start - time.monotonic()
-        PacedGemini.next_start = max(time.monotonic(), PacedGemini.next_start) + SECONDS_BETWEEN_REQUESTS
-        await asyncio.sleep(max(0, pause))
+        await asyncio.sleep(reserve_gemini_turn())
         async for event in super().stream(*args, **kwargs):
             yield event
 

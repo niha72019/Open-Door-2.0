@@ -76,7 +76,7 @@ legend { padding: 0; margin-bottom: 8px; }
 .primary:hover { background: var(--berry-dark); }
 .secondary { background: transparent; color: var(--pine); border: 2px solid var(--pine); padding: 5px 18px; font-weight: 600; white-space: nowrap; }
 .secondary:hover { background: #e6f0eb; }
-#alert { color: var(--berry-dark); font-weight: 600; }
+#alert, #ask-alert { color: var(--berry-dark); font-weight: 600; }
 
 #run, #results { scroll-margin-top: 16px; }
 #run { margin-top: 30px; }
@@ -154,3 +154,19 @@ footer { padding: 22px 0 30px; }
   .log { flex: none; height: 320px; }
   .watch, .run-head { flex-direction: column; align-items: stretch; }
 }
+
+/* Ask about this report */
+.ask { margin-top: 24px; }
+.ask h2 { font-size: 1.3rem; }
+.quick { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+.chat { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; }
+.chat:empty { display: none; }
+.chat li { padding: 10px 14px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat .question { background: #f1ebe0; justify-self: end; max-width: 85%; }
+.chat .answer { background: white; border: 1px solid var(--edge); }
+.chat .waiting { color: #5b6573; font-style: italic; }
+.chat b { display: block; margin-bottom: 4px; white-space: normal; }
+.ask-row { display: flex; gap: 10px; }
+.ask-row input { flex: 1; min-width: 0; }
+#ask [aria-disabled=true] { opacity: 0.6; cursor: wait; }
+#ask-alert:empty { display: none; }

@@ -311,6 +311,7 @@ function reset(test) {
   $("screen-wait").hidden = false;
   $("screen-wait").textContent = "Opening the website…";
   $("results").hidden = true;
+  setupAsk(null);
   $("run").hidden = false;
   const mine = !recorded && test.running && Boolean(stopKey(test));
   $("stop").hidden = !mine;
@@ -476,8 +477,115 @@ async function showEnd(test) {
     $(`watch-${who}-${test.site}`).hidden = $(`watch-row-${who}`).hidden = $("watch-note").hidden = false;
     $("watch-none").hidden = true;
   }
+  setupAsk(test.report_key);
   bringIntoView($("results"));
 }
+
+// ---- Asking about the report ----
+// Answers come from the server, which sends the AI this report and nothing else.
+
+let askKey = null;  // which report the chat is about
+let askLeft = 0;
+let askBusy = false;
+
+function chatEntry(className, who, text) {
+  const item = make("li", className);
+  item.append(make("b", "", who), text);
+  $("chat").append(item);
+  return item;
+}
+
+function askAlert(message) {
+  $("ask-alert").textContent = message;
+}
+
+// aria-disabled, unlike disabled, keeps the keyboard where it is.
+function showAskState() {
+  $("ask-left").textContent = askLeft > 0
+    ? `${askLeft} question${askLeft === 1 ? "" : "s"} left for this report.`
+    : "You’ve used all the questions for this report.";
+  for (const control of [$("ask-send"), ...$("quick").children])
+    control.setAttribute("aria-disabled", String(askBusy || askLeft <= 0));
+  $("question").readOnly = askLeft <= 0;
+}
+
+async function setupAsk(key) {
+  askKey = key;
+  askBusy = false;
+  $("chat").replaceChildren();
+  $("quick").replaceChildren();
+  $("question").value = "";
+  askAlert("");
+  $("ask").hidden = true;
+  if (!key) return;
+  try {
+    const reply = await fetch(`/ask?report=${encodeURIComponent(key)}`);
+    const chat = await reply.json();
+    if (askKey !== key || !reply.ok) return;
+    for (const question of chat.quick) {
+      const button = make("button", "secondary", question);
+      button.type = "button";
+      button.onclick = () => askQuestion(question, false);
+      $("quick").append(button);
+    }
+    for (const {question, answer} of chat.history) {
+      chatEntry("question", "You asked:", question);
+      chatEntry("answer", "Answer:", answer);
+    }
+    askLeft = chat.left;
+    showAskState();
+    $("ask").hidden = false;
+  } catch {}  // without the chat, the results are still complete
+}
+
+async function askQuestion(text, typed) {
+  if (askBusy) return;
+  if (askLeft <= 0) return askAlert("You’ve used all the questions for this report.");
+  const question = text.trim();
+  if (!question) {
+    askAlert("Type a question, or choose one of the quick questions.");
+    return $("question").focus();
+  }
+  const key = askKey;
+  askAlert("");
+  askBusy = true;
+  showAskState();
+  const asked = chatEntry("question", "You asked:", question);
+  const waiting = chatEntry("answer waiting", "Answer:", "Thinking…");
+  waiting.scrollIntoView({block: "nearest", behavior: reducedMotion() ? "auto" : "smooth"});
+  $("ask-news").textContent = "Asking the AI. The answer will be read out when it arrives.";
+  let reply = null, data;
+  try {
+    reply = await fetch("/ask", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({report: key, question}),
+    });
+    data = await reply.json();
+  } catch {
+    data = {message: "Open Door is not answering. Check that app.py is still running."};
+  }
+  if (askKey !== key) return;
+  askBusy = false;
+  if ("left" in data) askLeft = data.left;
+  if (reply?.ok) {
+    waiting.className = "answer";
+    waiting.replaceChildren(make("b", "", "Answer:"), data.answer);
+    if (typed) $("question").value = "";
+    $("ask-news").textContent = `Answer: ${data.answer}`;
+  } else {
+    asked.remove();  // it wasn't counted, so it leaves no trace
+    waiting.remove();
+    $("ask-news").textContent = "";
+    askAlert(data.message);
+  }
+  showAskState();
+}
+
+$("ask-form").onsubmit = event => {
+  event.preventDefault();
+  askQuestion($("question").value, true);
+};
 
 // ---- Running a test ----
 

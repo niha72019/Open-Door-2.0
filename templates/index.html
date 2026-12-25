@@ -163,6 +163,21 @@
       <p id="problems-note" class="quiet"></p>
       <ul id="problem-list"></ul>
     </div>
+    <section id="ask" class="card ask" aria-labelledby="ask-title" hidden>
+      <h2 id="ask-title">Ask about this report</h2>
+      <p id="ask-intro" class="quiet">An AI answers using only this report, in plain words. It can be wrong, so check anything important. <span id="ask-left"></span></p>
+      <div id="quick" class="quick" role="group" aria-label="Quick questions"></div>
+      <ol id="chat" class="chat" aria-label="Your questions and the answers"></ol>
+      <form id="ask-form" novalidate>
+        <label for="question" class="field-label">Your question</label>
+        <div class="ask-row">
+          <input type="text" id="question" maxlength="300" autocomplete="off" aria-describedby="ask-left ask-alert">
+          <button type="submit" id="ask-send" class="primary">Ask</button>
+        </div>
+        <p id="ask-alert" role="alert"></p>
+      </form>
+      <p id="ask-news" class="for-screen-readers" aria-live="polite"></p>
+    </section>
   </section>
 </main>
 
