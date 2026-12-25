@@ -134,44 +134,159 @@ $("listen").onclick = () => {
 };
 
 // ---- Live view ----
+// Live tests and recordings go through the same player. Steps wait in a queue
+// and are shown one at a time, at the pace of a recorded test.
 
-function showPicture(image, outline, folder, number) {
-  const {box, picture, alt} = steps[number - 1];
-  if (!picture) return false;
-  image.onload = () => {
-    outline.hidden = !box;
-    if (!box) return;
-    for (const side of ["left", "top", "width", "height"]) outline.style[side] = `${box[side] * 100}%`;
-  };
-  image.src = `${folder}/${number}.jpg`;
-  image.alt = alt || `The page after step ${number}`;
+const wait = time => new Promise(done => setTimeout(done, time));
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const CALM_QUEUE = 3;  // steps that can wait before the live view speeds up
+let player = null;  // the test on screen; starting another replaces it
+let paused = false;
+
+function setPaused(value) {
+  paused = value;
+  $("pause").textContent = paused ? "Play" : "Pause";
+}
+
+// Load a picture fully before it replaces the old one, so the view never flickers.
+async function preload(src) {
+  const picture = new Image();
+  picture.src = src;
+  try {
+    await Promise.race([picture.decode(), wait(4000).then(() => Promise.reject(new Error("too slow")))]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function swapPicture(image, outline, src, step, number) {
+  image.src = src;
+  image.alt = step.alt || `The page after step ${number}`;
   image.hidden = false;
+  outline.hidden = !step.box;
+  if (step.box) for (const side of ["left", "top", "width", "height"]) outline.style[side] = `${step.box[side] * 100}%`;
+}
+
+async function showPicture(image, outline, folder, number) {
+  const step = steps[number - 1];
+  const src = `${folder}/${number}.jpg`;
+  if (!step?.picture || !(await preload(src))) return false;
+  swapPicture(image, outline, src, step, number);
   return true;
 }
 
 // scrollIntoView would also move the whole page.
 function showInLog(row) {
   const log = $("log");
-  log.scrollTop = row.offsetTop - log.offsetTop - log.clientHeight + row.offsetHeight + 8;
+  const top = row.offsetTop - log.offsetTop - log.clientHeight + row.offsetHeight + 8;
+  log.scrollTo({top, behavior: reducedMotion() ? "auto" : "smooth"});
 }
 
-function addSteps(test) {
-  const fresh = test.steps.slice(steps.length);
-  for (const step of fresh) {
+// The log itself is silent. Screen readers hear its news at most every few
+// seconds, with steps that arrived together summed up in one message.
+const NEWS_GAP = 4000;
+let news = {told: 0, last: 0, timer: null};
+
+function tellSteps() {
+  if (news.timer) return;
+  news.timer = setTimeout(() => {
+    news.timer = null;
+    news.last = Date.now();
+    const first = news.told + 1, last = steps.length;
+    if (last < first) return;
+    news.told = last;
+    const latest = $("steps").children[last - 1].textContent;
+    $("step-news").textContent = first === last ? latest : `Steps ${first} to ${last}. ${latest}`;
+  }, Math.max(0, news.last + NEWS_GAP - Date.now()));
+}
+
+function quietNews() {
+  clearTimeout(news.timer);
+  news = {told: steps.length, last: 0, timer: null};
+}
+
+function showCounter(me) {
+  // Recordings were all made with the AI, before tests had their own limit.
+  const limit = "limit" in me.test ? me.test.limit : Number($("counter").dataset.max);
+  const total = me.total || (limit && `up to ${limit}`);
+  $("counter").textContent = !steps.length ? "Waiting for the first step…"
+    : total ? `Step ${steps.length} of ${total}` : `Step ${steps.length}`;
+}
+
+// Adds steps to the log, and shows the picture of the last one that has one.
+async function showSteps(me, list) {
+  if (!list.length) return;
+  const first = steps.length + 1;
+  const pictured = list.findLastIndex(step => step.picture);
+  const src = pictured >= 0 && `${me.test.pictures}/${first + pictured}.jpg`;
+  const ready = src && await preload(src);
+  if (player !== me) return;
+  let row;
+  for (const step of list) {
     steps.push(step);
-    const row = make("li", step.problem ? "problem" : "");
+    row = make("li", step.problem ? "problem" : "");
     const said = step.heard === undefined ? ` ${step.text}` : ` ${step.action}, heard “${step.heard}”`;
     row.append(make("b", "", `Step ${steps.length}:`), said);
     $("steps").append(row);
-    if (!listening) showInLog(row);
   }
-  if (fresh.length && showPicture($("screen"), $("outline"), test.pictures, steps.length))
+  if (ready) {
+    swapPicture($("screen"), $("outline"), src, list[pictured], first + pictured);
     $("screen-wait").hidden = true;
-  // Recordings were all made with the AI, before tests had their own limit.
-  const limit = "limit" in test ? test.limit : Number($("counter").dataset.max);
-  const total = test.total || (limit && `up to ${limit}`);
-  $("counter").textContent = !steps.length ? "Waiting for the first step…"
-    : total ? `Step ${steps.length} of ${total}` : `Step ${steps.length}`;
+  }
+  if (!listening) showInLog(row);
+  showCounter(me);
+  tellSteps();
+  speakNext();
+}
+
+// How long a step stays on screen: as in a recording, longer for longer text.
+function holdTime(me, step) {
+  const time = 900 + 22 * (step.heard ?? step.text).length;
+  if (!me.live) return time;
+  if (me.final) return Math.min(time, 300);  // the test is over, so play out the rest quickly
+  // A short queue keeps the usual pace. Past that, catch up gradually: the more
+  // steps are waiting, the shorter each one stays.
+  const behind = Math.max(0, me.queue.length - CALM_QUEUE);
+  return Math.max(400, time / (1 + behind / 4));
+}
+
+function start(test, live) {
+  const me = {test, live, queue: [], received: 0, final: null, skipping: false, total: null};
+  player = me;
+  setPaused(false);
+  reset(test);
+  quietNews();
+  showCounter(me);
+  play(me);
+  return me;
+}
+
+async function play(me) {
+  testRunning = true;
+  if (!me.live) await wait(1200);
+  const hurry = () => me.live && me.final;
+  while (player === me) {
+    if (me.skipping) {
+      await showSteps(me, me.queue.splice(0));
+      if (me.final) break;
+    } else if (me.queue.length && !paused) {
+      const step = me.queue.shift();
+      await showSteps(me, [step]);
+      const shownAt = Date.now();
+      // With Listen on, each step also waits for the voice, until the test is over.
+      while (player === me && !me.skipping &&
+             (paused || (utterance && !hurry()) || Date.now() < shownAt + holdTime(me, step))) await wait(100);
+      continue;
+    } else if (me.final && !me.queue.length) {
+      break;
+    }
+    await wait(100);
+  }
+  if (player !== me) return;
+  testRunning = false;
+  quietNews();
+  await showEnd(me.final);
   speakNext();
 }
 
@@ -182,7 +297,8 @@ function reset(test) {
   $("problem-list").replaceChildren();
   const recorded = Boolean(test.recorded_on);
   document.body.classList.toggle("replay", recorded);
-  $("playback").hidden = !recorded;
+  $("playback").hidden = false;  // Skip works for live tests too
+  $("pause").hidden = !recorded;
   const who = personaOf(test);
   for (const badge of document.querySelectorAll(".badge")) badge.textContent = `Recorded test: ${PERSONAS[who].label}`;
   $("hear-title").textContent = PERSONAS[who].log;
@@ -310,10 +426,11 @@ function showStopped(test) {
   bringIntoView($("run"));
 }
 
-function showEnd(test) {
-  // Hiding the button would drop the keyboard back to the top of the page.
-  if (document.activeElement === $("stop")) $("run-title").focus({preventScroll: true});
-  $("stop").hidden = true;
+async function showEnd(test) {
+  const me = player;
+  // Hiding the buttons would drop the keyboard back to the top of the page.
+  if ([$("stop"), $("skip"), $("pause")].includes(document.activeElement)) $("run-title").focus({preventScroll: true});
+  $("stop").hidden = $("playback").hidden = true;
   if (test.stopped) return showStopped(test);
   if (test.error) {
     $("screen-wait").textContent = "The test stopped.";
@@ -339,7 +456,8 @@ function showEnd(test) {
   $("story").textContent = story;
   $("checked-by").textContent = limit + source;
   $("counter").textContent = `${steps.length} steps in total`;
-  const pictured = steps.length > 0 && showPicture($("key-screen"), $("key-outline"), test.pictures, key_step);
+  const pictured = steps.length > 0 && await showPicture($("key-screen"), $("key-outline"), test.pictures, key_step);
+  if (player !== me) return;
   $("key-figure").hidden = !pictured;
   if (pictured && who === "screen-reader") {
     const label = done ? "Where it finished" : key_step_is_alert ? "Where it got stuck" : "Where it stopped";
@@ -392,37 +510,43 @@ $("stop").onclick = async () => {
   showAlert(problem);
 };
 
+// Asks for the test's progress twice a second and queues any new steps.
 async function watch() {
   if (watching) return;
   watching = true;
-  playback++;
-  testRunning = true;
-  let shown = null;
-  let failures = 0;
-  while (testRunning) {
+  playback++;  // a recording that is still loading gives way
+  let me = null, failures = 0;
+  while (true) {
     try {
       const test = await (await fetch("/status")).json();
       failures = 0;
-      if (test.id !== shown) {
-        reset(test);
-        shown = test.id;
-      }
-      addSteps(test);
+      if (!me || test.id !== me.test.id) me = start(test, true);
+      me.test = test;
+      me.queue.push(...test.steps.slice(me.received));
+      me.received = test.steps.length;
       if (!test.running) {
-        testRunning = false;
-        showEnd(test);
+        finishLive(me, test);
+        break;
       }
     } catch (error) {
       console.error(error);
       if (++failures === 5) {
-        testRunning = false;
-        showEnd({error: "Lost contact with Open Door. Check that app.py is still running."});
+        const lost = "Lost contact with Open Door. Check that app.py is still running.";
+        if (me) finishLive(me, {error: lost});
+        else showAlert(lost);
+        break;
       }
     }
-    if (testRunning) await new Promise(done => setTimeout(done, 500));
+    await wait(500);
   }
-  speakNext();
   watching = false;
+}
+
+// The steps still queued play out quickly, then the results appear.
+function finishLive(me, test) {
+  me.final = test;
+  if (document.activeElement === $("stop")) $("skip").focus({preventScroll: true});
+  $("stop").hidden = true;
 }
 
 $("start").onsubmit = async event => {
@@ -449,21 +573,12 @@ $("start").onsubmit = async event => {
 
 // ---- Watching a recorded test ----
 
-let playback = 0;  // changes when a replay should give way to something newer
-let paused = false;
-let skipping = false;
-
-const wait = time => new Promise(done => setTimeout(done, time));
-
-function setPaused(value) {
-  paused = value;
-  $("pause").textContent = paused ? "Play" : "Pause";
-}
+let playback = 0;  // changes when a recording still loading should give way to something newer
 
 async function replay(example, who) {
   if (watching) return showAlert("A test is already running");
   showAlert("");
-  const mine = ++playback;
+  const asked = ++playback;
   let test;
   try {
     const reply = await fetch(`/recording/${example}/${who}`);
@@ -472,31 +587,17 @@ async function replay(example, who) {
   } catch {
     return showAlert("Open Door is not answering. Check that app.py is still running.");
   }
-  if (mine !== playback) return;
-  testRunning = true;
-  skipping = false;
-  setPaused(false);
-  reset(test);
-  const total = test.steps.length;
-  await wait(1200);
-  for (let count = 1; count <= total && mine === playback && !skipping; count++) {
-    addSteps({...test, total, steps: test.steps.slice(0, count)});
-    const {heard, text} = test.steps[count - 1];
-    const until = Date.now() + 900 + 22 * (heard ?? text).length;
-    // With Listen on, each step waits for the voice to catch up.
-    while (mine === playback && !skipping && (paused || utterance || Date.now() < until)) await wait(100);
-  }
-  if (mine !== playback) return;
-  addSteps({...test, total});
-  testRunning = false;
-  showEnd(test);
-  speakNext();
+  if (asked !== playback) return;
+  const me = start(test, false);
+  me.total = test.steps.length;
+  me.queue.push(...test.steps);
+  me.final = test;
 }
 
 for (const button of document.querySelectorAll(".watch-row button"))
   button.onclick = () => replay(button.dataset.site, button.dataset.persona);
 $("pause").onclick = () => setPaused(!paused);
-$("skip").onclick = () => { skipping = true; };
+$("skip").onclick = () => { if (player) player.skipping = true; };
 
 // Reloading the page, or opening a second tab, rejoins a test in progress.
 fetch("/status").then(reply => reply.json()).then(test => { if (test.running) watch(); }).catch(() => {});

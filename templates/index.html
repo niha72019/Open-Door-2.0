@@ -104,6 +104,7 @@
   </section>
 
   <p id="status" class="for-screen-readers" role="status"></p>
+  <p id="step-news" class="for-screen-readers" aria-live="polite"></p>
 
   <section id="run" aria-labelledby="run-title" hidden>
     <div class="run-head">
@@ -133,7 +134,7 @@
           <h3 id="hear-title">What a blind visitor hears</h3>
           <button type="button" id="listen" class="secondary">Listen</button>
         </div>
-        <div id="log" class="log" role="log" tabindex="0" aria-labelledby="hear-title">
+        <div id="log" class="log" role="log" aria-live="off" tabindex="0" aria-labelledby="hear-title">
           <ol id="steps"></ol>
         </div>
         <p id="counter" class="quiet" data-max="{{ max_steps }}"></p>
