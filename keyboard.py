@@ -5,7 +5,8 @@ Run:  python keyboard.py                (checks pages/broken.html)
 
 It checks that (a) every clickable item can be reached, (b) the item the
 keyboard is on can be seen, (c) the keyboard never gets stuck in a loop, and
-(d) the order follows the page from top to bottom. It never presses Enter, so
+(d) the order follows the page from top to bottom. Each press of Tab is
+reported as a step as soon as its result is known. It never presses Enter, so
 nothing on the page is opened or sent. Not covered: items inside iframes or
 shadow DOM, and clicks handled by a script further up the page.
 """
@@ -172,10 +173,10 @@ GROUPS = {
 
 
 def name_of(node):
-    """Roughly what the item is called, for people reading the steps."""
+    """Roughly what the item is called, such as “Send request” button."""
     role = node.get("role", {}).get("value", "item") if node else "item"
     name = " ".join((node or {}).get("name", {}).get("value", "").split())[:60]
-    return f"{SPOKEN.get(role, role)} “{name}”" if name else f"{SPOKEN.get(role, role)} with no name"
+    return f"“{name}” {SPOKEN.get(role, role)}" if name else f"{SPOKEN.get(role, role)} with no name"
 
 
 def clip_of(rect, window):
@@ -198,11 +199,13 @@ def jumps_back(before, after):
 
 
 class KeyboardTest:
-    def __init__(self, page, chrome, on_step):
+    def __init__(self, page, chrome, on_step, pace=0):
         self.page, self.chrome, self.on_step = page, chrome, on_step
         self.window = page.viewport_size
         self.steps, self.problems, self.order = [], [], []
         self.waiting = None  # the last item, until we know if its focus could be seen
+        self.pace, self.last_step = pace, 0.0  # seconds between steps, so people watching can follow
+        self.stopping = False
 
     async def item(self, i, fix=None):
         return await self.page.evaluate(ITEM, [i, fix])
@@ -211,6 +214,10 @@ class KeyboardTest:
         return await self.page.evaluate_handle("i => window.__od.items[i]", i)
 
     async def step(self, text, problem=False, picture=None, box=None):
+        clock = asyncio.get_running_loop().time
+        if self.pace and not self.stopping:
+            await asyncio.sleep(max(0, self.last_step + self.pace - clock()))
+        self.last_step = clock()
         step = {"action": "", "text": text, "box": box, "problem": problem}
         self.steps.append(step)
         if self.on_step:
@@ -259,25 +266,32 @@ class KeyboardTest:
     async def let_go(self, compare=True):
         """The keyboard has left the item: compare how it looks now, then add its step."""
         held, self.waiting = self.waiting, None
-        text = f"Pressed Tab: {held['name']}."
-        problems = []
+        parts, problems = [f"Tab → {held['name']}"], []
         if compare:
             item = await self.item(held["id"])
             clip = clip_of(item["rect"], self.window)
             if not held["clip"]:
-                problems.append(("focus-hidden", f"The keyboard lands on {held['name']}, but it is off the "
+                parts.append("Focus not visible ✗ (off the screen)")
+                problems.append(("focus-hidden", f"The keyboard lands on the {held['name']}, but it is off the "
                                                  f"screen or too small to see.", item))
             # Only the same area at the same size can be compared fairly.
             elif clip and (clip["width"], clip["height"]) == (held["clip"]["width"], held["clip"]["height"]):
                 unfocused = await self.page.screenshot(clip=clip, animations="disabled")
                 if unfocused == held["focused"]:
+                    parts.append("Focus not visible ✗")
                     problems.append(("focus-hidden", f"Nothing on the screen changes when the keyboard is "
-                                                     f"on {held['name']}.", item))
+                                                     f"on the {held['name']}.", item))
+                else:
+                    parts.append("Focus visible ✓")
+            else:
+                parts.append("Focus visible: couldn’t compare, because the item moved")
         if held["jump"]:
             problems.append(held["jump"])
         for kind, sentence, item in problems:
             self.problem(kind, sentence, len(self.steps) + 1, item)
-        text += "".join(f" Problem: {sentence}" for _, sentence, _ in problems)
+        text = ". ".join(parts)
+        if problems:
+            text += "." + "".join(f" Problem: {sentence}" for _, sentence, _ in problems)
         await self.step(text, bool(problems), held["picture"], held["box"])
 
     async def jump(self, info):
@@ -285,11 +299,11 @@ class KeyboardTest:
         if not self.order or not jumps_back(self.order[-1]["page"], info["page"]):
             return None
         before = self.order[-1]
-        sentence = f"After {before['name']}, Tab jumps back up the page to {info['name']}."
+        sentence = f"After the {before['name']}, Tab jumps back up the page to the {info['name']}."
         # A tabindex above 0 is the usual cause, so point at it.
         culprit = next((x for x in (before, info) if (x["tabindex"] or 0) > 0), None)
         if culprit:
-            sentence += f" {culprit['name'][0].upper()}{culprit['name'][1:]} has tabindex=\"{culprit['tabindex']}\", " \
+            sentence += f" The {culprit['name']} has tabindex=\"{culprit['tabindex']}\", " \
                         f"which pulls it out of the normal order."
             return "order", sentence, await self.item(culprit["id"], "tabindex")
         return "order", sentence, await self.item(info["id"])
@@ -298,6 +312,8 @@ class KeyboardTest:
         """Press Tab until the keyboard goes round the page, gets stuck, or we reach our limit."""
         seen, presses, in_frame = {}, 0, 0
         while presses < MAX_TABS:
+            if self.stopping:
+                break
             await self.page.keyboard.press("Tab")
             presses += 1
             await self.settle()
@@ -322,7 +338,7 @@ class KeyboardTest:
             self.order.append(info)
         if self.waiting:
             await self.let_go()
-        return "limit", presses
+        return ("stopped" if self.stopping else "limit"), presses
 
     async def run(self):
         candidates = await self.page.evaluate(CLICKABLE)
@@ -334,12 +350,15 @@ class KeyboardTest:
             if {"click", "mousedown", "mouseup", "pointerdown", "pointerup"} & {x["type"] for x in found["listeners"]}:
                 clickable.append(c["id"])
 
+        picture, box = await snapshot(self.page)
+        await self.step(f"Opened the page and found {len(clickable)} thing{'' if len(clickable) == 1 else 's'} "
+                        f"that can be clicked. Now pressing Tab, with no mouse.", picture=picture, box=box)
         ending, presses = await self.walk()
         reached = [info["id"] for info in self.order]
 
         if ending == "round":
             picture, box = await snapshot(self.page)
-            await self.step(f"Pressed Tab: back to the top of the page. The keyboard went round the whole page "
+            await self.step(f"Tab → back to the top of the page. The keyboard went round the whole page "
                             f"in {presses} press{'' if presses == 1 else 'es'}.", picture=picture, box=box)
             missed = await self.page.evaluate(UNREACHED, [reached, clickable])
             for count, i in enumerate(missed):
@@ -355,17 +374,17 @@ class KeyboardTest:
         elif ending in ("loop", "stuck"):
             info = await self.focused()
             if ending == "stuck":
-                sentence = f"Pressing Tab on {info['name']} does nothing: the keyboard stays there."
+                sentence = f"Pressing Tab on the {info['name']} does nothing: the keyboard stays there."
             else:
                 first = self.order[[i["id"] for i in self.order].index(info["id"])]
                 count = len(self.order) - self.order.index(first)
-                sentence = (f"After {self.order[-1]['name']}, Tab goes back to {info['name']} and keeps going round "
+                sentence = (f"After the {self.order[-1]['name']}, Tab goes back to the {info['name']} and keeps going round "
                             f"the same {count} items, so the rest of the page can’t be reached.")
             item = await self.item(info["id"])
             self.problem("focus-loop", sentence, len(self.steps) + 1, item)
             picture, box = await snapshot(self.page, await self.element(info["id"]))
-            await self.step(f"Pressed Tab: {info['name']} again. Problem: {sentence}", True, picture, box)
-        else:
+            await self.step(f"Tab → {info['name']} again. Problem: {sentence}", True, picture, box)
+        elif ending == "limit":
             await self.step(f"Stopped after {MAX_TABS} presses, our limit. The rest of the page was not checked.")
         return ending, presses, len(set(reached) | set(clickable))
 
@@ -375,16 +394,20 @@ def focus_css(items):
     return ",\n".join(selectors[:6]) + " {\n  outline: 3px solid #1a5fb4;\n  outline-offset: 2px;\n}"
 
 
-async def check_keyboard(page_path, real_site=False, on_step=None):
-    """Test one page. Returns everything the results screen needs."""
+async def check_keyboard(page_path, real_site=False, on_step=None, pace=0):
+    """Test one page. Returns everything the results screen needs.
+
+    on_step(step, picture) is called after every step, at most once every pace seconds.
+    """
     is_web = str(page_path).startswith(("http://", "https://"))
     address = page_path if is_web else Path(page_path).resolve().as_uri()
     async with open_browser(real_site) as context:
         page = await open_page(context, address)
         if not is_web:
             await page.evaluate(REVEAL)
-        test = KeyboardTest(page, await context.new_cdp_session(page), on_step)
-        ending, presses, total = await finish_first(test.run())
+        test = KeyboardTest(page, await context.new_cdp_session(page), on_step, pace)
+        # Stopping lets the current press finish, as Playwright hangs if interrupted.
+        ending, presses, total = await finish_first(test.run(), on_cancel=lambda: setattr(test, "stopping", True))
 
     groups = group_problems(test.problems, GROUPS)
     for group in groups:
@@ -397,6 +420,7 @@ async def check_keyboard(page_path, real_site=False, on_step=None):
         "loop": f", then stopped because the keyboard was going round in a loop. It reached {reached} items.",
         "stuck": f", then stopped because the keyboard could not move on. It reached {reached} items.",
         "limit": f" and reached {reached} items, then stopped at our limit.",
+        "stopped": f" and reached {reached} items before the test was stopped.",
     }[ending]
     if not test.problems:
         story += " Every one showed clearly where the keyboard was, in an order that follows the page."

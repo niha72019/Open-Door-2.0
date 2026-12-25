@@ -5,10 +5,12 @@ const CODE_LIMIT = 8;
 // The words that change with who the page is tested for.
 const PERSONAS = {
   "screen-reader": {
+    label: "Screen reader",
     log: "What a blind visitor hears",
     outline: "The pink outline shows where the keyboard is.",
   },
   "keyboard": {
+    label: "Keyboard only",
     log: "Where the keyboard goes",
     outline: "The pink outline shows where the keyboard is.",
     verdict: ["A keyboard-only visitor could use this page", "A keyboard-only visitor would run into problems on this page"],
@@ -16,7 +18,8 @@ const PERSONAS = {
       "nothing trapped the keyboard, and the order followed the page.",
   },
   "low-vision": {
-    log: "What the checks found",
+    label: "Low vision",
+    log: "What Open Door is checking",
     outline: "The pink outline shows the problem described in the step.",
     verdict: ["A visitor with low vision could read this page", "A visitor with low vision would struggle to read this page"],
     none: "All the text we could measure was dark enough, nothing made the page scroll sideways, " +
@@ -133,7 +136,7 @@ $("listen").onclick = () => {
 // ---- Live view ----
 
 function showPicture(image, outline, folder, number) {
-  const {box, picture} = steps[number - 1];
+  const {box, picture, alt} = steps[number - 1];
   if (!picture) return false;
   image.onload = () => {
     outline.hidden = !box;
@@ -141,7 +144,7 @@ function showPicture(image, outline, folder, number) {
     for (const side of ["left", "top", "width", "height"]) outline.style[side] = `${box[side] * 100}%`;
   };
   image.src = `${folder}/${number}.jpg`;
-  image.alt = `The page after step ${number}`;
+  image.alt = alt || `The page after step ${number}`;
   image.hidden = false;
   return true;
 }
@@ -181,6 +184,7 @@ function reset(test) {
   document.body.classList.toggle("replay", recorded);
   $("playback").hidden = !recorded;
   const who = personaOf(test);
+  for (const badge of document.querySelectorAll(".badge")) badge.textContent = `Recorded test: ${PERSONAS[who].label}`;
   $("hear-title").textContent = PERSONAS[who].log;
   $("outline-note").textContent = PERSONAS[who].outline;
   $("listen").hidden = !speech || who !== "screen-reader";
@@ -196,7 +200,8 @@ function reset(test) {
   $("stop").hidden = !mine;
   $("stop").textContent = "Stop test";
   $("stop").removeAttribute("aria-disabled");
-  $("status").textContent = `${recorded ? "Recorded test" : "Test"} started. ${$("run-title").textContent}` +
+  $("status").textContent = `${recorded ? `Recorded ${PERSONAS[who].label.toLowerCase()} test` : "Test"} started. ` +
+    `${$("run-title").textContent}` +
     (mine ? ". To end it early, use the Stop test button." : "");
   bringIntoView($("run"));
 }
@@ -339,6 +344,8 @@ function showEnd(test) {
   if (pictured && who === "screen-reader") {
     const label = done ? "Where it finished" : key_step_is_alert ? "Where it got stuck" : "Where it stopped";
     $("key-caption").textContent = `${label}, step ${key_step}: heard “${steps[key_step - 1].heard}”`;
+  } else if (pictured && test.report.key_label) {
+    $("key-caption").textContent = `${test.report.key_label}, step ${key_step}`;
   } else if (pictured) {
     const label = key_step_is_alert ? "The first problem" : "The last step";
     $("key-caption").textContent = `${label}, step ${key_step}: ${steps[key_step - 1].text}`;
@@ -348,7 +355,7 @@ function showEnd(test) {
   $("status").textContent = `${test.recorded_on ? "Recorded test" : "Test"} finished. ${verdict}. The results are below.`;
   $("playback").hidden = true;
   if (test.recorded && test.site !== "link") {
-    $(`watch-${test.site}`).hidden = $("watch-note").hidden = false;
+    $(`watch-${who}-${test.site}`).hidden = $(`watch-row-${who}`).hidden = $("watch-note").hidden = false;
     $("watch-none").hidden = true;
   }
   bringIntoView($("results"));
@@ -453,13 +460,13 @@ function setPaused(value) {
   $("pause").textContent = paused ? "Play" : "Pause";
 }
 
-async function replay(example) {
+async function replay(example, who) {
   if (watching) return showAlert("A test is already running");
   showAlert("");
   const mine = ++playback;
   let test;
   try {
-    const reply = await fetch(`/recording/${example}`);
+    const reply = await fetch(`/recording/${example}/${who}`);
     test = await reply.json();
     if (!reply.ok) return showAlert(test.message);
   } catch {
@@ -474,7 +481,8 @@ async function replay(example) {
   await wait(1200);
   for (let count = 1; count <= total && mine === playback && !skipping; count++) {
     addSteps({...test, total, steps: test.steps.slice(0, count)});
-    const until = Date.now() + 900 + 22 * test.steps[count - 1].heard.length;
+    const {heard, text} = test.steps[count - 1];
+    const until = Date.now() + 900 + 22 * (heard ?? text).length;
     // With Listen on, each step waits for the voice to catch up.
     while (mine === playback && !skipping && (paused || utterance || Date.now() < until)) await wait(100);
   }
@@ -485,8 +493,8 @@ async function replay(example) {
   speakNext();
 }
 
-$("watch-broken").onclick = () => replay("broken");
-$("watch-fixed").onclick = () => replay("fixed");
+for (const button of document.querySelectorAll(".watch-row button"))
+  button.onclick = () => replay(button.dataset.site, button.dataset.persona);
 $("pause").onclick = () => setPaused(!paused);
 $("skip").onclick = () => { skipping = true; };
 

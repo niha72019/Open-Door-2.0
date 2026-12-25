@@ -21,7 +21,7 @@ You can also test the page for two more visitors, using plain code and no AI:
 ## How it works
 
 1. **Choose a website and a visitor.** Use our example blanket charity or paste a link to a public website. Then choose a screen reader user (with a task for the AI), a keyboard-only visitor or a visitor with low vision.
-2. **Watch the test.** You see the page on one side, and on the other what a blind visitor hears, where the keyboard goes, or what the low vision checks found.
+2. **Watch the test as it happens.** You see the page on one side, and on the other what a blind visitor hears, each press of Tab and whether you could see where the keyboard landed, or each low vision check as it starts and what it found. The low vision test ends with the page at normal size and at 200% zoom side by side, with the problems outlined.
 3. **You see the result and what to fix.** Code checks, not the AI, find the problems, explain why they matter, and suggest a repair.
 
 ![Diagram of one Open Door test. The visitor's browser connects to an Amazon EC2 server in Mumbai, where Nginx and Gunicorn run the Flask app. The app starts an AI agent built with Strands Agents. The agent asks Google Gemini which key to press next, then presses it in a hidden Chrome browser controlled by Playwright. Chrome opens the website being tested and reports what a screen reader would say. Separate code checks find unnamed buttons, unlabelled boxes and mouse-only controls, and suggest fixes.](docs/architecture.png)
@@ -63,6 +63,7 @@ Open Door is a quick first check for these problems, not a full accessibility au
 - The keyboard test only presses Tab, never Enter, so it opens and sends nothing.
 - It runs one test at a time, with up to 40 steps or 3 minutes for each.
 - It allows 15 live AI tests a day in total, and each visitor waits 2 minutes between them. Keyboard and low vision tests don't use the AI, so they don't count; each visitor waits 20 seconds between them. Recorded tests don't count either.
+- Finished tests of our two examples are saved as recordings, so anyone can watch any of the three visitors under "Watch a recorded test". Only the 3 newest keyboard and low vision recordings of each example are kept, and those tests of real websites aren't saved. Run `python pick_recording.py` to choose which recording visitors see.
 
 ## Run it locally
 

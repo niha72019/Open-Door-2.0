@@ -87,11 +87,20 @@
   <section class="card watch" aria-labelledby="watch-title">
     <div>
       <h2 id="watch-title">Watch a recorded test</h2>
-      <p id="watch-note" {{ "hidden" if not (recorded.broken or recorded.fixed) }}>See a finished test played back. No AI is used.</p>
-      <p id="watch-none" {{ "hidden" if recorded.broken or recorded.fixed }}>No recordings yet. Finish a test of either example and it will appear here.</p>
+      <p id="watch-note" {{ "hidden" if not any_recorded }}>See a finished test played back, for any of the three visitors. No AI is running.</p>
+      <p id="watch-none" {{ "hidden" if any_recorded }}>No recordings yet. Finish a test of either example and it will appear here.</p>
     </div>
-    <button type="button" id="watch-broken" class="secondary" {{ "hidden" if not recorded.broken }}>Watch the broken example</button>
-    <button type="button" id="watch-fixed" class="secondary" {{ "hidden" if not recorded.fixed }}>Watch the fixed example</button>
+    <div class="watch-list">
+      {% for who, sites in recorded.items() %}
+      <div class="watch-row" id="watch-row-{{ who }}" {{ "hidden" if not (sites.broken or sites.fixed) }}>
+        <span class="watch-who" id="watch-who-{{ who }}">{{ labels[who] }}</span>
+        {% for site, word in [("broken", "Broken"), ("fixed", "Fixed")] %}
+        <button type="button" id="watch-{{ who }}-{{ site }}" class="secondary" aria-labelledby="watch-who-{{ who }} watch-{{ who }}-{{ site }}"
+                data-persona="{{ who }}" data-site="{{ site }}" {{ "hidden" if not sites[site] }}>{{ word }} example</button>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
   </section>
 
   <p id="status" class="for-screen-readers" role="status"></p>

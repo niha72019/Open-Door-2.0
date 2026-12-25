@@ -5,6 +5,7 @@ Run:  python app.py      then open http://127.0.0.1:5000
 import asyncio
 import json
 import secrets
+import shutil
 import threading
 import time
 from datetime import datetime, timezone
@@ -28,12 +29,15 @@ EXAMPLES = {
 TASKS = ["Find how to donate", "Find the contact page", "Find how to ask for help"]
 # Who the page is tested for. Only the screen reader test uses the AI.
 PERSONAS = {
-    "screen-reader": {"check": None, "limit": MAX_STEPS},
-    "keyboard": {"check": check_keyboard, "limit": MAX_TABS, "task": "Press Tab through the page, with no mouse"},
-    "low-vision": {"check": check_low_vision, "limit": None,
+    "screen-reader": {"label": "Screen reader", "check": None, "limit": MAX_STEPS},
+    "keyboard": {"label": "Keyboard only", "check": check_keyboard, "limit": MAX_TABS,
+                 "task": "Press Tab through the page, with no mouse"},
+    "low-vision": {"label": "Low vision", "check": check_low_vision, "limit": None,
                    "task": "Read the page at 200% zoom and 320 pixels wide"},
 }
+LIVE_PACE = 0.6  # seconds between steps of the code checks, so people watching can follow them
 RECORDINGS = ROOT / "recordings"
+KEEP_RECORDINGS = 3  # newest code-check recordings kept for each example, as anyone can make them
 TIME_LIMIT = 300  # seconds, so a silent AI service cannot block later tests
 TESTS_PER_DAY = 15
 WAIT_SECONDS = 120  # for each visitor, counted from the end of their last test
@@ -78,7 +82,7 @@ def why_not_now(person, uses_ai):
     today = f"{datetime.now(timezone.utc):%Y-%m-%d}"
     if usage["day"] != today:
         usage.update(day=today, tests=0)
-    can_watch = any(find_recording(site) for site in EXAMPLES)
+    can_watch = any(find_recording(site, who) for site in EXAMPLES for who in PERSONAS)
     if usage["tests"] >= TESTS_PER_DAY:
         return (f"All {TESTS_PER_DAY} live AI tests for today have been used. Please come back tomorrow, "
                 "or test for keyboard-only or low vision visitors, which don’t use the AI"
@@ -119,7 +123,7 @@ def run_in_background(test, pictures, page, goal, control, person):
             control.update(loop=loop, task=asyncio.current_task())
         check = PERSONAS[test["persona"]]["check"]
         if check:
-            work = check(page, real_site=test["real_site"], on_step=on_step)
+            work = check(page, real_site=test["real_site"], on_step=on_step, pace=LIVE_PACE)
         else:
             work = run_test(page, goal=goal, real_site=test["real_site"], on_step=on_step)
         try:
@@ -135,9 +139,11 @@ def run_in_background(test, pictures, page, goal, control, person):
             raise asyncio.CancelledError
         if uses_ai:
             test["report"] = describe(report)
-            test["recorded"] = save_recording(test, pictures, goal)
         else:
             test["report"] = {key: value for key, value in report.items() if key != "steps"}
+        # Code checks of real sites cost nothing, so recording them all could fill the disk.
+        if uses_ai or test["site"] in EXAMPLES:
+            test["recorded"] = save_recording(test, pictures, goal)
     except asyncio.CancelledError:
         test["stopped"] = True
     except SiteError as error:
@@ -174,8 +180,8 @@ def describe(report):
 
 def save_recording(test, pictures, goal):
     now = datetime.now()
-    folder = RECORDINGS / f"{now:%Y%m%d-%H%M%S}-{test['site']}"
-    kept = ("site", "title", "task", "real_site", "steps", "report")
+    folder = RECORDINGS / f"{now:%Y%m%d-%H%M%S}-{test['site']}-{test['persona']}"
+    kept = ("site", "persona", "limit", "title", "task", "real_site", "steps", "report")
     details = {**{key: test[key] for key in kept}, "goal": goal, "recorded_on": f"{now.day} {now:%B %Y}"}
     try:
         folder.mkdir(parents=True)
@@ -183,23 +189,39 @@ def save_recording(test, pictures, goal):
             (folder / f"{number}.jpg").write_bytes(picture)
         # Written last, so a folder with test.json is always complete.
         (folder / "test.json").write_text(json.dumps(details, ensure_ascii=False, indent=1), encoding="utf-8")
-        return True
     except OSError as error:
         print("Recording not saved:", error)
         return False
+    if test["persona"] != "screen-reader":
+        for old in recordings_of(test["site"], test["persona"])[KEEP_RECORDINGS:]:
+            shutil.rmtree(old, ignore_errors=True)
+    return True
 
 
-def find_recording(site):
-    """The chosen recording of an example, or else the newest one."""
-    chosen = RECORDINGS / f"example-{site}"
-    newest = sorted(RECORDINGS.glob(f"[0-9]*-{site}"), reverse=True)
-    return next((folder for folder in [chosen, *newest] if (folder / "test.json").exists()), None)
+def recordings_of(site, persona):
+    """Timed recordings of one example for one visitor, newest first."""
+    found = RECORDINGS.glob(f"[0-9]*-{site}-{persona}")
+    if persona == "screen-reader":  # made before tests had personas
+        found = [*found, *RECORDINGS.glob(f"[0-9]*-{site}")]
+    return sorted(found, reverse=True)
+
+
+def find_recording(site, persona):
+    """The chosen recording of an example for one visitor, or else the newest one."""
+    chosen = [RECORDINGS / f"example-{site}-{persona}"]
+    if persona == "screen-reader":
+        chosen.append(RECORDINGS / f"example-{site}")
+    return next((folder for folder in [*chosen, *recordings_of(site, persona)]
+                 if (folder / "test.json").exists()), None)
 
 
 @app.get("/")
 def home():
-    recorded = {site: find_recording(site) is not None for site in EXAMPLES}
-    return render_template("index.html", tasks=TASKS, max_steps=MAX_STEPS, recorded=recorded)
+    recorded = {who: {site: find_recording(site, who) is not None for site in EXAMPLES} for who in PERSONAS}
+    labels = {who: persona["label"] for who, persona in PERSONAS.items()}
+    any_recorded = any(any(sites.values()) for sites in recorded.values())
+    return render_template("index.html", tasks=TASKS, max_steps=MAX_STEPS, recorded=recorded, labels=labels,
+                           any_recorded=any_recorded)
 
 
 @app.post("/test")
@@ -280,13 +302,13 @@ def picture(test_id, step):
     return Response(screenshots[step], mimetype="image/jpeg")
 
 
-@app.get("/recording/<site>")
-def recording(site):
-    folder = find_recording(site) if site in EXAMPLES else None
+@app.get("/recording/<site>/<persona>")
+def recording(site, persona):
+    folder = find_recording(site, persona) if site in EXAMPLES and persona in PERSONAS else None
     if not folder:
-        return jsonify(message="There is no recording of this example yet."), 404
+        return jsonify(message="There is no recording of this test yet."), 404
     details = json.loads((folder / "test.json").read_text(encoding="utf-8"))
-    return jsonify({**details, "pictures": f"/recorded/{folder.name}"})
+    return jsonify({"persona": "screen-reader", **details, "pictures": f"/recorded/{folder.name}"})
 
 
 @app.get("/recorded/<folder>/<int:step>.jpg")

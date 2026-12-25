@@ -123,12 +123,17 @@ async def _only_get(route):
     await (route.continue_() if allowed else route.abort("blockedbyclient"))
 
 
-async def finish_first(work):
-    """Run work to its end even if the test is stopped meanwhile, then stop."""
+async def finish_first(work, on_cancel=None):
+    """Run work to its end even if the test is stopped meanwhile, then stop.
+
+    on_cancel is called at once when the test is stopped, so work can end early.
+    """
     task = asyncio.ensure_future(work)
     try:
         return await asyncio.shield(task)
     except asyncio.CancelledError:
+        if on_cancel:
+            on_cancel()
         await asyncio.wait([task])
         raise
 

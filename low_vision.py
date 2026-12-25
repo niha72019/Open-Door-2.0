@@ -6,10 +6,12 @@ Run:  python low_vision.py                (checks pages/broken.html)
 The page is viewed at 200% zoom, and again 320 pixels wide (the WCAG reflow
 test, like 400% zoom). It checks (a) text contrast against WCAG AA, (b) that
 the page never needs sideways scrolling, and (c) that no text is cut off or
-drawn on top of other text. Text on pictures or gradients can't be measured
+drawn on top of other text. Each stage is reported as it starts, and the end
+shows the page at normal size and at 200% zoom side by side. Text on pictures or gradients can't be measured
 and is counted separately. Not covered: iframes and shadow DOM.
 """
 import asyncio
+import base64
 import math
 import sys
 from contextlib import asynccontextmanager
@@ -17,7 +19,7 @@ from pathlib import Path
 
 from checks import group_problems
 from keyboard import REVEAL
-from pictures import snapshot
+from pictures import BOX, snapshot
 from safety import open_browser, open_page
 
 SHOWN_PER_KIND = 5  # problems that also get their own step in the split view
@@ -26,17 +28,32 @@ SHOWN_PER_KIND = 5  # problems that also get their own step in the split view
 # with 2 screen pixels for each page pixel. Pictures stay 1280 by 800 either way.
 VIEWS = [
     {"name": "at 200% zoom", "viewport": {"width": 640, "height": 400}, "zoom": 2,
-     "intro": "Opened the page at 200% zoom. On a 1280-pixel screen, the page is now 640 pixels wide."},
+     "intro": "Viewing at 200% zoom. On a 1280-pixel screen, the page is now 640 pixels wide, drawn twice as big.",
+     "stages": ["contrast", "layout"],
+     "layout": "Checking the layout at 200% zoom: sideways scrolling, and text cut off or overlapping."},
     {"name": "on a 320-pixel-wide screen", "viewport": {"width": 320, "height": 200}, "zoom": 4,
-     "intro": "Opened the page 320 pixels wide, the WCAG reflow test. That is like 400% zoom, or a small phone."},
+     "intro": "Checking 320px reflow: the page is now 320 pixels wide, the WCAG reflow test. That is like "
+              "400% zoom, or a small phone.",
+     "stages": ["layout", "contrast"],
+     "layout": "Checking for sideways scrolling, and text cut off or overlapping, at 320 pixels wide."},
 ]
+NORMAL = {"name": "at normal size", "viewport": {"width": 1280, "height": 800}, "zoom": 1}
 
-LOOK = r"""() => {
-  const lv = window.__lv = {items: []};
-  const ids = new Map();
+# Finds the elements with problems again by their place in the page, brings the
+# first into view, and returns the outline boxes of those on the screen.
+OUTLINES = """paths => {
+  const box = """ + BOX + """;
+  const found = paths.map(p => p === 'body' ? document.body : document.querySelector('body > ' + p)).filter(Boolean);
+  if (found[0]) found[0].scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
+  return found.map(box).filter(Boolean);
+}"""
+
+# Run in stages, so each can be reported as it starts: part is 'count', 'contrast' or 'layout'.
+LOOK = r"""part => {
+  const lv = window.__lv ||= {items: [], ids: new Map()};
   const keep = el => {
-    if (!ids.has(el)) { ids.set(el, lv.items.length); lv.items.push(el); }
-    return ids.get(el);
+    if (!lv.ids.has(el)) { lv.ids.set(el, lv.items.length); lv.items.push(el); }
+    return lv.ids.get(el);
   };
   const SKIP = 'script, style, noscript, template, svg *';
   const clean = text => (text || '').replace(/\s+/g, ' ').trim();
@@ -105,63 +122,67 @@ LOOK = r"""() => {
     if (all.right <= 0 || all.bottom <= 0) continue;  // moved off the page on purpose
     texts.push({node, el, rects, all});
   }
+  if (part === 'count') return new Set(texts.filter(t => !t.el.closest(':disabled')).map(t => t.el)).size;
 
-  // ---- Colours: let the browser paint one pixel, which works for any colour format ----
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 1;
-  const paint = canvas.getContext('2d', {willReadFrequently: true});
-  const rgba = colour => {
-    paint.clearRect(0, 0, 1, 1);
-    paint.fillStyle = '#000';
-    paint.fillStyle = colour;
-    paint.fillRect(0, 0, 1, 1);
-    const d = paint.getImageData(0, 0, 1, 1).data;
-    return [d[0], d[1], d[2], d[3] / 255];
-  };
-  const over = (top, under) => [0, 1, 2].map(i => top[i] * top[3] + under[i] * (1 - top[3]));
+  if (part === 'contrast') {
+    // ---- Colours: let the browser paint one pixel, which works for any colour format ----
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const paint = canvas.getContext('2d', {willReadFrequently: true});
+    const rgba = colour => {
+      paint.clearRect(0, 0, 1, 1);
+      paint.fillStyle = '#000';
+      paint.fillStyle = colour;
+      paint.fillRect(0, 0, 1, 1);
+      const d = paint.getImageData(0, 0, 1, 1).data;
+      return [d[0], d[1], d[2], d[3] / 255];
+    };
+    const over = (top, under) => [0, 1, 2].map(i => top[i] * top[3] + under[i] * (1 - top[3]));
 
-  const contrast = [];
-  let pictures = 0;
-  const start = [scrollX, scrollY];
-  const done = new Set();
-  for (const t of texts) {
-    if (done.has(t.el) || t.el.closest(':disabled')) continue;  // switched-off controls are exempt
-    done.add(t.el);
-    const r = t.rects[0];
-    const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
-    // The browser only says what is under a point inside the window, so bring the text into view.
-    if (x < scrollX || x >= scrollX + innerWidth || y < scrollY || y >= scrollY + innerHeight)
-      scrollTo({left: x - innerWidth / 2, top: y - innerHeight / 2, behavior: 'instant'});
-    // Everything drawn at that point, from the top down. The first solid colour under
-    // the text is its background, mixed with any see-through colours above it.
-    const stack = document.elementsFromPoint(x - scrollX, y - scrollY);
-    let layers = stack.includes(t.el) ? stack.slice(stack.indexOf(t.el)) : [];
-    if (!layers.length) for (let e = t.el; e; e = e.parentElement) layers.push(e);
-    const colours = [];
-    let picture = false;
-    for (const layer of layers) {
-      const s = getComputedStyle(layer);
-      if (s.backgroundImage !== 'none' || (layer !== t.el && layer.matches('img, video, canvas, picture, svg, iframe'))) {
-        picture = true;
-        break;
+    const contrast = [];
+    let pictures = 0;
+    const start = [scrollX, scrollY];
+    const done = new Set();
+    for (const t of texts) {
+      if (done.has(t.el) || t.el.closest(':disabled')) continue;  // switched-off controls are exempt
+      done.add(t.el);
+      const r = t.rects[0];
+      const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+      // The browser only says what is under a point inside the window, so bring the text into view.
+      if (x < scrollX || x >= scrollX + innerWidth || y < scrollY || y >= scrollY + innerHeight)
+        scrollTo({left: x - innerWidth / 2, top: y - innerHeight / 2, behavior: 'instant'});
+      // Everything drawn at that point, from the top down. The first solid colour under
+      // the text is its background, mixed with any see-through colours above it.
+      const stack = document.elementsFromPoint(x - scrollX, y - scrollY);
+      let layers = stack.includes(t.el) ? stack.slice(stack.indexOf(t.el)) : [];
+      if (!layers.length) for (let e = t.el; e; e = e.parentElement) layers.push(e);
+      const colours = [];
+      let picture = false;
+      for (const layer of layers) {
+        const s = getComputedStyle(layer);
+        if (s.backgroundImage !== 'none' || (layer !== t.el && layer.matches('img, video, canvas, picture, svg, iframe'))) {
+          picture = true;
+          break;
+        }
+        const c = rgba(s.backgroundColor);
+        if (c[3] > 0) colours.push(c);
+        if (c[3] >= 0.999) break;
       }
-      const c = rgba(s.backgroundColor);
-      if (c[3] > 0) colours.push(c);
-      if (c[3] >= 0.999) break;
+      if (picture) { pictures++; continue; }
+      let background = [255, 255, 255];  // the browser's own background
+      for (const c of colours.reverse()) background = over(c, background);
+      // See-through text and faded parents make text paler.
+      let opacity = 1;
+      for (let e = t.el; e; e = e.parentElement) opacity *= parseFloat(getComputedStyle(e).opacity);
+      const s = getComputedStyle(t.el);
+      const ink = rgba(s.color);
+      contrast.push({...about(t.el), text: short(t.el.innerText || t.node.data),
+        ink: over([ink[0], ink[1], ink[2], ink[3] * opacity], background), background,
+        size: parseFloat(s.fontSize), weight: parseInt(s.fontWeight) || 400});
     }
-    if (picture) { pictures++; continue; }
-    let background = [255, 255, 255];  // the browser's own background
-    for (const c of colours.reverse()) background = over(c, background);
-    // See-through text and faded parents make text paler.
-    let opacity = 1;
-    for (let e = t.el; e; e = e.parentElement) opacity *= parseFloat(getComputedStyle(e).opacity);
-    const s = getComputedStyle(t.el);
-    const ink = rgba(s.color);
-    contrast.push({...about(t.el), text: short(t.el.innerText || t.node.data),
-      ink: over([ink[0], ink[1], ink[2], ink[3] * opacity], background), background,
-      size: parseFloat(s.fontSize), weight: parseInt(s.fontWeight) || 400});
+    scrollTo({left: start[0], top: start[1], behavior: 'instant'});
+    return {contrast, pictures};
   }
-  scrollTo({left: start[0], top: start[1], behavior: 'instant'});
 
   // ---- Sideways scrolling ----
   const width = document.documentElement.clientWidth;
@@ -243,7 +264,7 @@ LOOK = r"""() => {
       overlaps.push({...about(ta.el), text: short(ta.node.data), other: short(tb.node.data), otherId: keep(tb.el)});
     }
   }
-  return {width, pageWidth, contrast, pictures, wide, clipped, overlaps};
+  return {width, pageWidth, wide, clipped, overlaps};
 }"""
 
 GROUPS = {
@@ -337,76 +358,164 @@ def contrast_problem(item):
 
 
 @asynccontextmanager
-async def look(page_path, real_site, view):
+async def open_view(page_path, real_site, view):
     is_web = str(page_path).startswith(("http://", "https://"))
     address = page_path if is_web else Path(page_path).resolve().as_uri()
     async with open_browser(real_site, viewport=view["viewport"], zoom=view["zoom"]) as context:
         page = await open_page(context, address)
         if not is_web:
             await page.evaluate(REVEAL)
-        yield page, await page.evaluate(LOOK)
+        yield page
 
 
-async def check_low_vision(page_path, real_site=False, on_step=None):
-    """Test one page. Returns everything the results screen needs."""
-    steps, problems, found = [], [], set()
+def compare_page(normal, zoomed, total):
+    """A page showing two screenshots side by side, with the problems outlined."""
+    def half(label, picture, boxes):
+        count = (f'<p>{len(boxes)} of the {total} problem places {"is" if len(boxes) == 1 else "are"} in view</p>'
+                 if total else "")
+        outlines = "".join(
+            f'<div class="outline" style="left:{b["left"] * 100:.2f}%;top:{b["top"] * 100:.2f}%;'
+            f'width:{b["width"] * 100:.2f}%;height:{b["height"] * 100:.2f}%"></div>' for b in boxes)
+        image = base64.b64encode(picture).decode()
+        return (f'<figure><figcaption>{label}</figcaption><div class="shot">'
+                f'<img src="data:image/jpeg;base64,{image}" alt="">{outlines}</div>{count}</figure>')
+
+    return f"""<!DOCTYPE html><html><head><style>
+body {{ margin: 0; width: 1280px; height: 800px; box-sizing: border-box; padding: 0 16px; display: flex;
+       gap: 16px; align-items: center; background: #ece3d5; color: #2b2230; font: 700 26px/1.2 system-ui, sans-serif; }}
+figure {{ margin: 0; flex: 1; }}
+figcaption {{ margin-bottom: 12px; }}
+p {{ margin: 12px 0 0; font-weight: 400; font-size: 22px; }}
+.shot {{ position: relative; overflow: hidden; border: 2px solid #2b2230; border-radius: 6px; }}
+img {{ display: block; width: 100%; }}
+.outline {{ position: absolute; border-radius: 2px; box-shadow: 0 0 0 1px white, 0 0 0 4px #ff1f8f, 0 0 0 5px #2b2230; }}
+</style></head><body>{half("Normal size", *normal)}{half("200% zoom", *zoomed)}</body></html>"""
+
+
+async def side_by_side(page_path, real_site, paths):
+    """One picture of the page at normal size and at 200% zoom, with the problems outlined."""
+    shots = []
+    for view in (NORMAL, VIEWS[0]):
+        async with open_view(page_path, real_site, view) as page:
+            boxes = await page.evaluate(OUTLINES, paths)
+            shots.append((await page.screenshot(type="jpeg", quality=80), boxes))
+    async with open_browser() as context:
+        page = await context.new_page()
+        await page.set_content(compare_page(*shots, len(paths)))
+        return await page.screenshot(type="jpeg", quality=75)
+
+
+async def check_low_vision(page_path, real_site=False, on_step=None, pace=0):
+    """Test one page. Returns everything the results screen needs.
+
+    on_step(step, picture) is called as each stage starts and as problems are found,
+    at most once every pace seconds.
+    """
+    steps, problems, found, outlined = [], [], set(), []
     checked = pictures = 0
+    clock = asyncio.get_running_loop().time
+    last = [0.0]
 
-    def add_step(text, problem=False, picture=None, box=None):
-        step = {"action": "", "text": text, "box": box, "problem": problem}
+    async def add_step(text, problem=False, picture=None, box=None, **extra):
+        if pace:
+            await asyncio.sleep(max(0, last[0] + pace - clock()))
+        last[0] = clock()
+        step = {"action": "", "text": text, "box": box, "problem": problem, **extra}
         steps.append(step)
         if on_step:
             on_step(step, picture)
 
-    for view in VIEWS:
-        async with look(page_path, real_site, view) as (page, seen):
+    def fresh(kind, item, sentence, before=None, after=None):
+        """The problem, unless the same element had it in an earlier view."""
+        if (kind, item["path"]) in found:
+            return []
+        found.add((kind, item["path"]))
+        return [(kind, sentence, item, before, after)]
+
+    async def show(page, new):
+        """Add each new problem, with a step and picture for the first few of each kind."""
+        shown = {}
+        for kind, sentence, item, before, after in new:
+            problems.append({"kind": kind, "problem": sentence, "step": len(steps) + 1,
+                             "html": before, "fixed_html": after})
+            outlined.append(item["path"])
+            shown[kind] = shown.get(kind, 0) + 1
+            if shown[kind] <= SHOWN_PER_KIND:
+                element = await page.evaluate_handle("i => window.__lv.items[i]", item["id"])
+                picture, box = await snapshot(page, element, scroll=True)
+                await add_step(f"Problem: {sentence}", True, picture, box)
+            else:
+                problems[-1]["step"] = None
+        for kind, count in shown.items():
+            if count > SHOWN_PER_KIND:
+                await add_step(f"And {count - SHOWN_PER_KIND} more like this, listed in the results.", True)
+
+    for number, view in enumerate(VIEWS):
+        async with open_view(page_path, real_site, view) as page:
             picture, box = await snapshot(page)
-            add_step(view["intro"], picture=picture, box=box)
-            new = []  # (kind, sentence, item, before, after), each element once across both views
-
-            def report(kind, item, sentence, before=None, after=None):
-                if (kind, item["path"]) not in found:
-                    found.add((kind, item["path"]))
-                    new.append((kind, sentence, item, before, after))
-
-            checked = max(checked, len(seen["contrast"]))
-            pictures = max(pictures, seen["pictures"])
-            for item in seen["contrast"]:
-                result = contrast_problem(item)
-                if result:
-                    report("contrast", item, *result)
-            for item in seen["wide"]:
-                what = f"The box starting “{item['text']}”" if item["text"] else f"A {item['tag']} element"
-                report("sideways", item, f"{what} reaches {item['right']} pixels across, but the page is only "
-                                         f"{seen['width']} pixels wide, so people must scroll sideways.")
-            for item in seen["clipped"]:
-                report("clipped", item, f"“{item['text']}” is cut off {view['name']}: its box is too small "
-                                        f"for the words.")
-            for item in seen["overlaps"]:
-                report("overlap", item, f"“{item['text']}” and “{item['other']}” are drawn on top of each "
-                                        f"other {view['name']}.")
-
-            scrolls = seen["pageWidth"] > seen["width"] + 1
-            summary = (f"Problem: the page is {seen['pageWidth']} pixels wide but the screen is {seen['width']}, "
-                       f"so people must scroll sideways." if scrolls else "The page fits the width, with no "
-                       "sideways scrolling.")
-            add_step(summary, scrolls)
-            shown = {}
-            for kind, sentence, item, before, after in new:
-                problems.append({"kind": kind, "problem": sentence, "step": len(steps) + 1,
-                                 "html": before, "fixed_html": after})
-                shown[kind] = shown.get(kind, 0) + 1
-                if shown[kind] <= SHOWN_PER_KIND:
-                    element = await page.evaluate_handle("i => window.__lv.items[i]", item["id"])
-                    picture, box = await snapshot(page, element, scroll=True)
-                    add_step(f"Problem: {sentence}", True, picture, box)
+            await add_step(view["intro"], picture=picture, box=box)
+            for stage in view["stages"]:
+                new = []
+                if stage == "contrast":
+                    count = await page.evaluate(LOOK, "count")
+                    again = " again, at this size" if number else ""
+                    await add_step(f"Checking contrast on {count} piece{'' if count == 1 else 's'} of text{again}.")
+                    seen = await page.evaluate(LOOK, "contrast")
+                    checked = max(checked, len(seen["contrast"]))
+                    pictures = max(pictures, seen["pictures"])
+                    for item in seen["contrast"]:
+                        result = contrast_problem(item)
+                        if result:
+                            new += fresh("contrast", item, *result)
+                    if not new and number:
+                        await add_step("No new contrast problems at this size.")
+                    elif not new:
+                        measured, on_pictures = len(seen["contrast"]), seen["pictures"]
+                        text = f"All {measured} that could be measured {'is' if measured == 1 else 'are'} dark enough."
+                        if on_pictures:
+                            text += (f" {on_pictures} {'sits' if on_pictures == 1 else 'sit'} on pictures or colour "
+                                     f"gradients, which code can’t measure.")
+                        await add_step(text)
                 else:
-                    problems[-1]["step"] = None
-            for kind, count in shown.items():
-                if count > SHOWN_PER_KIND:
-                    add_step(f"And {count - SHOWN_PER_KIND} more like this, listed in the results.", True)
-            if not new:
-                add_step("No new problems in this view.")
+                    await add_step(view["layout"])
+                    seen = await page.evaluate(LOOK, "layout")
+                    for item in seen["wide"]:
+                        what = f"The box starting “{item['text']}”" if item["text"] else f"A {item['tag']} element"
+                        new += fresh("sideways", item, f"{what} reaches {item['right']} pixels across, but the page "
+                                                       f"is only {seen['width']} pixels wide, so people must scroll "
+                                                       f"sideways.")
+                    for item in seen["clipped"]:
+                        new += fresh("clipped", item, f"“{item['text']}” is cut off {view['name']}: its box is too "
+                                                      f"small for the words.")
+                    for item in seen["overlaps"]:
+                        new += fresh("overlap", item, f"“{item['text']}” and “{item['other']}” are drawn on top of "
+                                                      f"each other {view['name']}.")
+                    if seen["pageWidth"] > seen["width"] + 1:
+                        await add_step(f"Problem: the page is {seen['pageWidth']} pixels wide but the screen is "
+                                       f"{seen['width']}, so people must scroll sideways.", True)
+                    elif new:
+                        await add_step("The page fits the width, with no sideways scrolling.")
+                    else:
+                        cut = "nothing new is" if seen["clipped"] or seen["overlaps"] else "no text is"
+                        await add_step(f"The page fits the width, with no sideways scrolling, and {cut} cut off "
+                                       f"or overlapping.")
+                await show(page, new)
+
+    await add_step("Comparing the page at normal size with 200% zoom…")
+    try:
+        comparison = await side_by_side(page_path, real_site, list(dict.fromkeys(outlined)))
+    except asyncio.CancelledError:
+        raise
+    except Exception as error:
+        print("Side-by-side picture not made:", type(error).__name__, "-", error)
+        comparison = None
+    if comparison:
+        marks = "The pink outlines mark the problems found." if problems else "No problems were found to outline."
+        await add_step(f"Side by side: normal size on the left, 200% zoom on the right. {marks}", picture=comparison,
+                       alt="The page at normal size on the left and at 200% zoom on the right"
+                           + (", with the problems outlined in pink." if problems else "."))
+    else:
+        await add_step("The side-by-side picture couldn’t be made this time.")
 
     groups = group_problems(problems, GROUPS)
     story = f"Open Door looked at the page at 200% zoom and 320 pixels wide, and checked the contrast of " \
@@ -421,7 +530,7 @@ async def check_low_vision(page_path, real_site=False, on_step=None):
                   "draws, using the WCAG formula.")
     if not str(page_path).startswith(("http://", "https://")):
         checked_by += " The hidden request form was opened first, so it was checked too."
-    return {
+    report = {
         "done": not problems,
         "ended": "finished",
         "story": story,
@@ -431,6 +540,9 @@ async def check_low_vision(page_path, real_site=False, on_step=None):
         "groups": groups,
         "steps": steps,
     }
+    if comparison:  # the side-by-side picture sums up the whole test
+        report.update(key_step=len(steps), key_label="Normal size and 200% zoom, side by side")
+    return report
 
 
 def print_step(step, picture):

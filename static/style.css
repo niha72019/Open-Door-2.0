@@ -86,7 +86,10 @@ legend { padding: 0; margin-bottom: 8px; }
 .badge { display: none; width: fit-content; margin-bottom: 6px; padding: 2px 12px; border-radius: 6px; background: var(--mustard); font-weight: 700; }
 .replay .badge { display: block; }
 .watch { display: flex; align-items: center; gap: 14px; margin-top: 18px; padding-block: 14px; }
-.watch div { flex: 1; }
+.watch > div:first-child { flex: 1; }
+.watch-list { display: grid; gap: 8px; }
+.watch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.watch-who { min-width: 8.5em; font-weight: 700; }
 .watch h2 { font-size: 1.2rem; }
 .run-head h2 { overflow-wrap: anywhere; }
 .split { display: grid; grid-template-columns: 1.3fr 1fr; gap: 20px; }
