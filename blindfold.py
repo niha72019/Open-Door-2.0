@@ -3,14 +3,12 @@
 It opens a page, presses keys, and reports roughly what a screen reader
 would say. Screenshots are for people watching and are never given to the AI.
 """
-from pathlib import Path
-
-from safety import finish_first, open_browser, open_page
+from safety import address_of, finish_first, open_browser, open_page
 
 ALLOWED_KEYS = ["Tab", "Shift+Tab", "Enter", "Space", "ArrowDown", "ArrowUp"]
 SUCCESS_TEXT = "Request received"
 TEXT_BOXES = ("textbox", "searchbox", "combobox")
-FORM_BLOCKED = "This form was not sent, because Open Door never sends forms on real websites."
+FORM_BLOCKED = "This form was not sent, because Open Door only tests pages and never sends real forms."
 
 # Chrome's internal names for things -> the words a person would hear
 SPOKEN = {"textbox": "text box", "RootWebArea": "top of page", "generic": "item", "Iframe": "frame"}
@@ -46,7 +44,7 @@ DESCRIBE = """function () {
 
 class BlindfoldedBrowser:
     def __init__(self, page_path, show=False, on_step=None, real_site=False):
-        self.address = page_path if real_site else Path(page_path).resolve().as_uri()
+        self.address = address_of(page_path)
         self.real_site = real_site
         self.show = show
         self.on_step = on_step

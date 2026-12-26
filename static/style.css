@@ -55,9 +55,12 @@ button { font: inherit; border-radius: 10px; cursor: pointer; color: inherit; }
 .example { display: block; width: 100%; margin-bottom: 10px; padding: 10px 16px; text-align: left; background: white; border: 2px solid var(--edge); }
 .example strong, .example span { display: block; }
 .example:hover { background: #fdf6ec; }
-.example[aria-pressed=true] { border-color: var(--berry); background: #fbeeea; box-shadow: inset 6px 0 var(--berry); }
+.example:is([aria-pressed=true], [aria-expanded=true]) { border-color: var(--berry); background: #fbeeea; box-shadow: inset 6px 0 var(--berry); }
 .field-label { display: block; margin: 12px 0 4px; font-weight: 600; }
-input[type=url], input[type=text] { width: 100%; padding: 10px 12px; font: inherit; color: inherit; background: white; border: 2px solid var(--edge); border-radius: 10px; }
+.paste { margin: 16px 0 0; }
+textarea { font: .9rem/1.45 Consolas, "Cascadia Mono", monospace !important; resize: vertical; }
+#html-help { margin-top: 6px; }
+input[type=url], input[type=text], textarea { width: 100%; padding: 10px 12px; font: inherit; color: inherit; background: white; border: 2px solid var(--edge); border-radius: 10px; }
 
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 legend { padding: 0; margin-bottom: 8px; }

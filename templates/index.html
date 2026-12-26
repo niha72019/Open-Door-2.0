@@ -31,6 +31,15 @@
         </button>
         <label for="link" class="field-label">Or paste a link to any public website</label>
         <input type="url" id="link" placeholder="https://" autocomplete="off" aria-describedby="alert">
+        <button type="button" id="try-paste" class="example paste" aria-expanded="false" aria-controls="paste">
+          <strong>Paste your page’s HTML</strong>
+          <span>For a page that isn’t online yet, or a site that blocks testing</span>
+        </button>
+        <div id="paste" hidden>
+          <label for="html" class="field-label">Your page’s HTML, up to {{ paste_limit // 1000 }} KB</label>
+          <textarea id="html" rows="9" spellcheck="false" autocomplete="off" data-limit="{{ paste_limit }}" aria-describedby="html-help alert"></textarea>
+          <p id="html-help" class="quiet">Open your page, press Ctrl+U to see its code, then copy all of it. Styles and pictures load only from full links that start with https://. We don’t save a recording, but other visitors can watch while the test runs, and the screen reader test sends what it hears to Google Gemini, so leave out anything private.</p>
+        </div>
       </section>
 
       <section aria-labelledby="persona-title">
@@ -200,7 +209,7 @@
       <li><h3>Low vision</h3><p>Code views the page at 200% zoom and 320 pixels wide, and checks that text is dark enough to read, nothing scrolls sideways, and no words are cut off or overlapping.</p></li>
     </ol>
     <p>For every visitor, a separate code check, with no AI guessing, lists the problems and shows how to repair them.</p>
-    <p>On real websites, Open Door never sends a form. It’s a quick first check, and testing with blind people is still the best way to be sure.</p>
+    <p>On real websites and pasted pages, Open Door never sends a form. It’s a quick first check, and testing with blind people is still the best way to be sure.</p>
   </div>
 </section>
 

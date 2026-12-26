@@ -52,14 +52,17 @@ let persona = "screen-reader";
 // Only the AI needs a task. The other visitors are checked in the same way on every page.
 function showTasks() {
   const ai = persona === "screen-reader";
-  $("example-tasks").hidden = !ai || site === "link";
-  $("site-tasks").hidden = !ai || site !== "link";
+  const example = site === "broken" || site === "fixed";
+  $("example-tasks").hidden = !ai || !example;
+  $("site-tasks").hidden = !ai || example;
 }
 
 function chooseSite(choice) {
   site = choice;
   $("try-broken").setAttribute("aria-pressed", choice === "broken");
   $("try-fixed").setAttribute("aria-pressed", choice === "fixed");
+  $("try-paste").setAttribute("aria-expanded", choice === "paste");
+  $("paste").hidden = choice !== "paste";
   showTasks();
   if (choice !== "link") $("link").value = "";
   showAlert("");
@@ -76,7 +79,7 @@ showTasks();
 
 function showAlert(message, field) {
   $("alert").textContent = message;
-  for (const id of ["link", "own-task"]) $(id).removeAttribute("aria-invalid");
+  for (const id of ["link", "html", "own-task"]) $(id).removeAttribute("aria-invalid");
   if (!field) return;
   $(field).setAttribute("aria-invalid", "true");
   $(field).focus();
@@ -84,6 +87,7 @@ function showAlert(message, field) {
 
 $("try-broken").onclick = () => chooseSite("broken");
 $("try-fixed").onclick = () => chooseSite("fixed");
+$("try-paste").onclick = () => chooseSite(site === "paste" ? "link" : "paste");
 $("link").oninput = () => { if (site !== "link") chooseSite("link"); };
 $("own-task").oninput = () => { $("task-own").checked = true; };
 
@@ -395,8 +399,8 @@ function whereFound(group) {
   return part;
 }
 
-function showProblems(groups, realSite, who) {
-  const where = realSite ? "on the first page" : "on this page";
+function showProblems(groups, isWebsite, who) {
+  const where = isWebsite ? "on the first page" : "on this page";
   if (!groups) {
     $("problems-title").textContent = "We couldn’t check this page’s code";
     $("problems-note").textContent = "The page took too long to check, so there is no problem list this time.";
@@ -443,7 +447,7 @@ async function showEnd(test) {
     return;
   }
   showAlert("");
-  const {done, ended, story, key_step, key_step_is_alert, groups, checked_by} = test.report;
+  const {done, ended, story, key_step, key_step_is_alert, groups, checked_by, note} = test.report;
   const who = personaOf(test);
   const result = `blind visitor ${done ? "could" : "could not"} finish this task`;
   let verdict = test.real_site ? `The AI reports that a ${result}` : `A ${result}`;
@@ -452,12 +456,12 @@ async function showEnd(test) {
   const limit = !done && !checked_by && limits[ended]
     ? `It stopped at ${limits[ended]}, so more time might have helped. ` : "";
   const source = checked_by || (test.real_site
-    ? "On a real website we can’t confirm the result with code, so treat it as the AI’s opinion."
+    ? `${test.site === "paste" ? "On your own page" : "On a real website"} we can’t confirm the result with code, so treat it as the AI’s opinion.`
     : "Confirmed by code: we checked whether the example page received the request.");
   $("verdict").textContent = verdict;
   $("verdict-card").classList.toggle("done", done);
   $("story").textContent = story;
-  $("checked-by").textContent = limit + source;
+  $("checked-by").textContent = limit + source + (note ? ` ${note}` : "");
   $("counter").textContent = `${steps.length} steps in total`;
   const pictured = steps.length > 0 && await showPicture($("key-screen"), $("key-outline"), test.pictures, key_step);
   if (player !== me) return;
@@ -471,11 +475,11 @@ async function showEnd(test) {
     const label = key_step_is_alert ? "The first problem" : "The last step";
     $("key-caption").textContent = `${label}, step ${key_step}: ${steps[key_step - 1].text}`;
   }
-  showProblems(groups, test.real_site, who);
+  showProblems(groups, test.real_site && test.site !== "paste", who);
   $("results").hidden = false;
   $("status").textContent = `${test.recorded_on ? "Recorded test" : "Test"} finished. ${verdict}. The results are below.`;
   $("playback").hidden = true;
-  if (test.recorded && test.site !== "link") {
+  if (test.recorded && !test.real_site) {
     $(`watch-${who}-${test.site}`).hidden = $(`watch-row-${who}`).hidden = $("watch-note").hidden = false;
     $("watch-none").hidden = true;
   }
@@ -734,13 +738,17 @@ function finishLive(me, test) {
 $("start").onsubmit = async event => {
   event.preventDefault();
   showAlert("");
+  const html = site === "paste" ? $("html").value : undefined;
+  const limit = Number($("html").dataset.limit);
+  if (html && new Blob([html]).size > limit)
+    return showAlert(`That page is too big. The most you can paste is ${limit / 1000} KB.`, "html");
   const chosen = document.querySelector("[name=task]:checked");
   const task = chosen.id === "task-own" ? $("own-task").value : chosen.value;
   try {
     const reply = await fetch("/test", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({site, persona, link: $("link").value, task}),
+      body: JSON.stringify({site, persona, link: $("link").value, html, task}),
     });
     const {message, field, id, stop_key} = await reply.json();
     if (reply.ok) {

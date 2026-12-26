@@ -103,11 +103,13 @@ def report_parts(test):
     if report.get("checked_by"):
         ours.append(f"Checked by: {report['checked_by']}")
     elif test.get("real_site"):
-        ours.append("On a real website the result can't be confirmed by code, so it is the AI's opinion.")
+        ours.append("Only the example pages can confirm the result by code, so here it is the AI's opinion.")
     else:
         ours.append("The result was confirmed by code: the example page did or didn't receive the request.")
     if persona != "screen-reader":
         ours.append(f"Summary: {report['story']}")  # made from numbers only, by Open Door's code
+    if report.get("note"):
+        ours.append(f"Note: {report['note']}")
     groups = report.get("groups")
     if groups is None:
         ours.append("Problems: the code check couldn't run this time, so there is no problem list.")

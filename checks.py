@@ -9,9 +9,8 @@ iframes, shadow DOM, and clickable areas that contain other controls.
 """
 import asyncio
 import sys
-from pathlib import Path
 
-from safety import open_browser, open_page
+from safety import address_of, open_browser, open_page
 
 CLICK_EVENTS = {"click", "mousedown", "mouseup", "pointerdown", "pointerup"}
 
@@ -108,11 +107,9 @@ MAKE_REACHABLE = """([i, name]) => {
 
 async def find_problems(page_path, real_site=False):
     """Check a file or web address. Returns one dict for each problem."""
-    is_web = str(page_path).startswith(("http://", "https://"))
-    address = page_path if is_web else Path(page_path).resolve().as_uri()
     # Some sites' security rules would stop us building the fixed HTML.
     async with open_browser(real_site, bypass_csp=real_site) as context:
-        page = await open_page(context, address)
+        page = await open_page(context, address_of(page_path))
         chrome = await context.new_cdp_session(page)
         problems = []
         for i, item in enumerate(await page.evaluate(PREPARE, real_site)):

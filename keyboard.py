@@ -13,12 +13,11 @@ shadow DOM, and clicks handled by a script further up the page.
 import asyncio
 import math
 import sys
-from pathlib import Path
 
 from blindfold import FOCUSED
 from checks import group_problems
 from pictures import snapshot
-from safety import finish_first, open_browser, open_page
+from safety import address_of, finish_first, is_ours, open_browser, open_page
 
 MAX_TABS = 80
 SHOWN_PER_KIND = 6  # problems that also get their own step in the split view
@@ -399,11 +398,9 @@ async def check_keyboard(page_path, real_site=False, on_step=None, pace=0):
 
     on_step(step, picture) is called after every step, at most once every pace seconds.
     """
-    is_web = str(page_path).startswith(("http://", "https://"))
-    address = page_path if is_web else Path(page_path).resolve().as_uri()
     async with open_browser(real_site) as context:
-        page = await open_page(context, address)
-        if not is_web:
+        page = await open_page(context, address_of(page_path))
+        if is_ours(page_path):
             await page.evaluate(REVEAL)
         test = KeyboardTest(page, await context.new_cdp_session(page), on_step, pace)
         # Stopping lets the current press finish, as Playwright hangs if interrupted.
@@ -428,7 +425,7 @@ async def check_keyboard(page_path, real_site=False, on_step=None, pace=0):
     key_step = min(problem_steps) if problem_steps else len(test.steps)
     checked_by = ("Checked by code, with no AI: after every press of Tab, Open Door compared a picture of the "
                   "item with and without the keyboard on it.")
-    if not is_web:
+    if is_ours(page_path):
         checked_by += " The hidden request form was opened first, so its controls were checked too."
     return {
         "done": not test.problems,

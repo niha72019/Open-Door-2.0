@@ -22,13 +22,14 @@ from ask import ASK_LIMIT, QUICK_QUESTIONS, AskError, answer
 from checks import group_problems
 from keyboard import MAX_TABS, check_keyboard
 from low_vision import check_low_vision
-from safety import SiteError, check_link
+from safety import PastedPage, SiteError, check_link
 
 ROOT = Path(__file__).parent
 EXAMPLES = {
     "broken": {"title": "Our example: a blanket charity with hidden problems", "path": ROOT / "pages/broken.html"},
     "fixed": {"title": "Our example, fixed: the same charity after repairs", "path": ROOT / "pages/fixed.html"},
 }
+PASTE_LIMIT = 500_000  # bytes of HTML, the most that can be pasted
 TASKS = ["Find how to donate", "Find the contact page", "Find how to ask for help"]
 # Who the page is tested for. Only the screen reader test uses the AI.
 PERSONAS = {
@@ -51,6 +52,7 @@ ASK_WAIT_LIMIT = 30  # seconds; a question waiting longer for its turn is turned
 
 load_dotenv(ROOT / ".env")
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 6 * PASTE_LIMIT + 10_000  # JSON can write one character as six
 # Use the visitor's address reported by nginx, trusting that one proxy only.
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=0)
 one_at_a_time = threading.Lock()
@@ -107,12 +109,24 @@ def why_not_now(person, uses_ai):
     return None
 
 
-def count(kind):
-    usage[kind] += 1
+def count(kind, change=1):
+    usage[kind] = max(0, usage[kind] + change)
     try:
         USAGE_FILE.write_text(json.dumps(usage), encoding="utf-8")
     except OSError as error:
         print("Daily count not saved:", error)
+
+
+def pasted_page_note(html):
+    """A warning when a pasted page points to stylesheets that only its own website can find."""
+    if re.search(r"<base\s[^>]*href", html, re.I):
+        return None
+    for tag in re.findall(r"<link\s[^>]*>", html, re.I):
+        link = re.search(r"""href\s*=\s*["']?([^"'\s>]+)""", tag, re.I)
+        if "stylesheet" in tag.lower() and link and not re.match(r"https?:|data:", link[1], re.I):
+            return ("Some of this page’s styles couldn’t load, because their links only work on its own website, "
+                    "so it may have looked different here.")
+    return None
 
 
 def run_in_background(test, pictures, page, goal, control, person):
@@ -146,6 +160,7 @@ def run_in_background(test, pictures, page, goal, control, person):
                 control.pop("task")
 
     uses_ai = test["persona"] == "screen-reader"
+    ai_used = uses_ai
     try:
         report = asyncio.run(run())
         if test["stopping"]:
@@ -154,14 +169,20 @@ def run_in_background(test, pictures, page, goal, control, person):
             test["report"] = describe(report)
         else:
             test["report"] = {key: value for key, value in report.items() if key != "steps"}
-        # Code checks of real sites cost nothing, so recording them all could fill the disk.
-        if uses_ai or test["site"] in EXAMPLES:
+        if isinstance(page, PastedPage):
+            test["report"]["note"] = pasted_page_note(page.html)
+        # Pasted pages may be private, so they are never saved. Code checks of real
+        # sites cost nothing, so recording them all could fill the disk.
+        elif uses_ai or test["site"] in EXAMPLES:
             test["recorded"] = save_recording(test, pictures, goal)
         remember(test)
     except asyncio.CancelledError:
         test["stopped"] = True
     except SiteError as error:
         test["error"] = str(error)
+        if uses_ai and not test["steps"]:  # the page never opened, so the AI was never asked
+            ai_used = False
+            count("tests", -1)
     except AIUnavailable as error:
         print("AI service failed:", type(error.__cause__).__name__, "-", error.__cause__)
         test["error"] = str(error)
@@ -173,7 +194,7 @@ def run_in_background(test, pictures, page, goal, control, person):
         test["error"] = "The test could not finish. Please try again in a minute."
     finally:
         last_checks[person] = time.monotonic()
-        if uses_ai:
+        if ai_used:
             last_tests[person] = last_checks[person]
         test["running"] = False
         one_at_a_time.release()
@@ -259,7 +280,7 @@ def home():
     labels = {who: persona["label"] for who, persona in PERSONAS.items()}
     any_recorded = any(any(sites.values()) for sites in recorded.values())
     return render_template("index.html", tasks=TASKS, max_steps=MAX_STEPS, recorded=recorded, labels=labels,
-                           any_recorded=any_recorded)
+                           any_recorded=any_recorded, paste_limit=PASTE_LIMIT)
 
 
 @app.post("/test")
@@ -273,17 +294,30 @@ def start_test():
     uses_ai = persona == "screen-reader"
     if site in EXAMPLES:
         page, title, task, goal = EXAMPLES[site]["path"], EXAMPLES[site]["title"], "Request 2 blankets", GOAL
-    elif site == "link":
+    elif site in ("link", "paste"):
         task = goal = " ".join(str(choice.get("task") or "").split())[:200]
         link = str(choice.get("link") or "").strip()
-        if not link:
+        html = str(choice.get("html") or "")
+        if site == "link" and not link:
             return jsonify(message="Paste a website link, or choose one of our examples.", field="link"), 400
+        if site == "paste":
+            if not html.strip():
+                return jsonify(message="Paste your page’s HTML first.", field="html"), 400
+            if len(html.encode("utf-8", "replace")) > PASTE_LIMIT:
+                return jsonify(message=f"That page is too big. The most you can paste is {PASTE_LIMIT // 1000} KB.",
+                               field="html"), 400
+            if not re.search(r"<[a-zA-Z!]", html):
+                return jsonify(message="That doesn’t look like HTML. Open your page, press Ctrl+U to see its code, "
+                                       "then copy all of it.", field="html"), 400
         if uses_ai and not task:
             return jsonify(message="Choose a task, or type your own.", field="own-task"), 400
-        try:
-            page = title = check_link(link)
-        except SiteError as error:
-            return jsonify(message=str(error), field="link"), 400
+        if site == "paste":
+            page, title = PastedPage(html), "Your pasted page"
+        else:
+            try:
+                page = title = check_link(link)
+            except SiteError as error:
+                return jsonify(message=str(error), field="link"), 400
     else:
         return jsonify(message="Choose a website to test."), 400
     if not uses_ai:
@@ -304,7 +338,7 @@ def start_test():
     current = {
         "id": number, "running": True, "site": site, "title": title, "task": task,
         "persona": persona, "limit": PERSONAS[persona]["limit"],
-        "real_site": site == "link", "steps": [], "report": None, "error": None,
+        "real_site": site not in EXAMPLES, "steps": [], "report": None, "error": None,
         "pictures": f"/picture/{number}", "recorded": False, "report_key": None,
         "stopping": False, "stopped": False,
     }

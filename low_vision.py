@@ -15,12 +15,11 @@ import base64
 import math
 import sys
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from checks import group_problems
 from keyboard import REVEAL
 from pictures import BOX, snapshot
-from safety import open_browser, open_page
+from safety import address_of, is_ours, open_browser, open_page
 
 SHOWN_PER_KIND = 5  # problems that also get their own step in the split view
 
@@ -359,11 +358,9 @@ def contrast_problem(item):
 
 @asynccontextmanager
 async def open_view(page_path, real_site, view):
-    is_web = str(page_path).startswith(("http://", "https://"))
-    address = page_path if is_web else Path(page_path).resolve().as_uri()
     async with open_browser(real_site, viewport=view["viewport"], zoom=view["zoom"]) as context:
-        page = await open_page(context, address)
-        if not is_web:
+        page = await open_page(context, address_of(page_path))
+        if is_ours(page_path):
             await page.evaluate(REVEAL)
         yield page
 
@@ -528,7 +525,7 @@ async def check_low_vision(page_path, real_site=False, on_step=None, pace=0):
     problem_steps = [p["step"] for p in problems if p["step"]]
     checked_by = ("Checked by code, with no AI. Contrast is worked out from the colours the browser actually "
                   "draws, using the WCAG formula.")
-    if not str(page_path).startswith(("http://", "https://")):
+    if is_ours(page_path):
         checked_by += " The hidden request form was opened first, so it was checked too."
     report = {
         "done": not problems,

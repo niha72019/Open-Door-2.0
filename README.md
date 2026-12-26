@@ -20,7 +20,7 @@ You can also test the page for two more visitors, using plain code and no AI:
 
 ## How it works
 
-1. **Choose a website and a visitor.** Use our example blanket charity or paste a link to a public website. Then choose a screen reader user (with a task for the AI), a keyboard-only visitor or a visitor with low vision.
+1. **Choose a website and a visitor.** Use our example blanket charity, paste a link to a public website, or paste your own page's HTML. Then choose a screen reader user (with a task for the AI), a keyboard-only visitor or a visitor with low vision.
 2. **Watch the test as it happens.** You see the page on one side, and on the other what a blind visitor hears, each press of Tab and whether you could see where the keyboard landed, or each low vision check as it starts and what it found. The low vision test ends with the page at normal size and at 200% zoom side by side, with the problems outlined.
 3. **You see the result and what to fix.** Code checks, not the AI, find the problems, explain why they matter, and suggest a repair.
 4. **Ask about the report.** Choose "Ask about this report" next to the result to open a panel beside it. Ask questions in your own words, or choose "Explain this simply", "Which problem should I fix first?" or "Write an email to my web developer about these problems". Gemini answers using only that report, and says when something isn't covered.
@@ -59,7 +59,9 @@ Open Door is a quick first check for these problems, not a full accessibility au
 
 ## Safety
 
-- It never submits forms on real websites.
+- It never submits forms on real websites or pasted pages.
+- It says who it is: its browser's user agent includes `OpenDoorAccessibilityTester/2.0` and a link to this repository. If a site blocks automated testing, it says so and doesn't try to get past the block.
+- Pasted pages (up to 500 KB) follow the same rules as real websites and are never saved as recordings.
 - It refuses private and internal network addresses, including after a redirect.
 - The keyboard test only presses Tab, never Enter, so it opens and sends nothing.
 - It runs one test at a time, with up to 40 steps or 3 minutes for each.
