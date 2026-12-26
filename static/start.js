@@ -123,8 +123,11 @@ async function watch() {
 // The steps still queued play out quickly, then the results appear.
 function finishLive(me, test) {
   me.final = test;
-  if (document.activeElement === $("stop")) $("skip").focus({preventScroll: true});
+  const hadFocus = document.activeElement === $("stop");
+  $("playback").hidden = !me.queue.length;  // Skip is only useful while steps are waiting
   $("stop").hidden = true;
+  if (hadFocus) $(me.queue.length ? "skip" : "run-title").focus({preventScroll: true});
+  $("status").textContent = "";  // it still mentioned the Stop button
 }
 
 $("start").onsubmit = async event => {

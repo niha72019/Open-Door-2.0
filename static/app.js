@@ -216,7 +216,7 @@ function start(test, live, still = false) {
   const me = {test, live, still, queue: [], received: 0, final: null, skipping: still, total: null};
   player = me;
   setPaused(false);
-  reset(test, still);
+  reset(test, live, still);
   quietNews();
   showCounter(me);
   play(me);
@@ -251,7 +251,7 @@ async function play(me) {
   speakNext();
 }
 
-function reset(test, still) {
+function reset(test, live, still) {
   stopListening();
   steps = [];
   $("steps").replaceChildren();
@@ -260,7 +260,7 @@ function reset(test, still) {
   document.body.classList.toggle("replay", recorded);
   document.body.classList.remove("showing-results");
   $("again").hidden = true;
-  $("playback").hidden = still;  // Skip works for live tests too
+  $("playback").hidden = live || still;  // a live test shows Skip only once it has finished
   $("pause").hidden = !recorded;
   const words = PERSONAS[test.persona];
   for (const badge of document.querySelectorAll(".badge")) badge.textContent = t("Recorded test: {who}", {who: test.who});
