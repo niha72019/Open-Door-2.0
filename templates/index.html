@@ -149,6 +149,7 @@
         <h2 id="verdict"></h2>
         <p id="story"></p>
         <p id="checked-by" class="quiet"></p>
+        <button type="button" id="ask-open" class="primary ask-open" aria-haspopup="dialog" hidden>Ask about this report</button>
       </div>
       <figure id="key-figure">
         <div class="screen">
@@ -163,22 +164,31 @@
       <p id="problems-note" class="quiet"></p>
       <ul id="problem-list"></ul>
     </div>
-    <section id="ask" class="card ask" aria-labelledby="ask-title" hidden>
-      <h2 id="ask-title">Ask about this report</h2>
-      <p id="ask-intro" class="quiet">An AI answers using only this report, in plain words. It can be wrong, so check anything important. <span id="ask-left"></span></p>
-      <div id="quick" class="quick" role="group" aria-label="Quick questions"></div>
-      <ol id="chat" class="chat" aria-label="Your questions and the answers"></ol>
-      <form id="ask-form" novalidate>
-        <label for="question" class="field-label">Your question</label>
-        <div class="ask-row">
-          <input type="text" id="question" maxlength="300" autocomplete="off" aria-describedby="ask-left ask-alert">
-          <button type="submit" id="ask-send" class="primary">Ask</button>
-        </div>
-        <p id="ask-alert" role="alert"></p>
-      </form>
-      <p id="ask-news" class="for-screen-readers" aria-live="polite"></p>
-    </section>
   </section>
+
+  <button type="button" id="ask-pinned" class="primary ask-pinned" aria-haspopup="dialog" hidden>Ask<span class="for-screen-readers"> about this report</span></button>
+
+  <dialog id="ask" class="ask" aria-labelledby="ask-title" aria-describedby="ask-intro">
+    <div class="ask-head">
+      <h2 id="ask-title">Ask about this report</h2>
+      <button type="button" id="ask-close" class="secondary">Close</button>
+    </div>
+    <p id="ask-intro" class="quiet">An AI answers using only this report, in plain words. It can be wrong, so check anything important.</p>
+    <div id="quick" class="quick" role="group" aria-label="Quick questions"></div>
+    <div id="chat-log" class="chat-log" role="group" aria-label="Your questions and the answers" tabindex="0">
+      <ol id="chat" class="chat"></ol>
+    </div>
+    <form id="ask-form" novalidate>
+      <label for="question" class="field-label">Your question</label>
+      <div class="ask-row">
+        <input type="text" id="question" maxlength="300" autocomplete="off" aria-describedby="ask-left ask-alert">
+        <button type="submit" id="ask-send" class="primary">Ask</button>
+      </div>
+      <p id="ask-left" class="quiet"></p>
+      <p id="ask-alert" role="alert"></p>
+    </form>
+    <p id="ask-news" class="for-screen-readers" aria-live="polite"></p>
+  </dialog>
 </main>
 
 <section class="how" aria-labelledby="how-title">

@@ -155,11 +155,37 @@ footer { padding: 22px 0 30px; }
   .watch, .run-head { flex-direction: column; align-items: stretch; }
 }
 
-/* Ask about this report */
-.ask { margin-top: 24px; }
+/* Ask about this report: a panel on the right, or the whole of a small screen */
+.ask-open { margin-top: 18px; padding-inline: 24px; }
+.ask-pinned { position: fixed; right: 14px; bottom: 16px; z-index: 1; width: 76px; padding: 9px 0; box-shadow: 0 0 0 2px white, 0 3px 10px #2b223066; }
+.ask { position: fixed; inset: 0 0 0 auto; z-index: 2; width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 18px 20px; border: 0; background: var(--card); color: inherit; overflow-y: auto; overscroll-behavior: contain; }
+.ask[open] { display: flex; flex-direction: column; }
+.ask-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
 .ask h2 { font-size: 1.3rem; }
+.ask form { margin-top: auto; }
+.chat-log { flex: 0 1 auto; min-height: 180px; overflow-y: auto; }
+.chat-log:not(:has(li)) { display: none; }
+#ask-left { margin-top: 6px; }
+/* Room to scroll the end of the page, and whatever Tab lands on, clear of the pinned button */
+.has-report footer { padding-bottom: 84px; }
+html:has(.has-report) { scroll-padding-bottom: 84px; }
+@media (min-width: 900px) {
+  .has-report:not(.asking) .wrap { width: min(1220px, 100% - 208px); }  /* the pinned button sits in the margin */
+  .ask { width: 400px; border-left: 1px solid var(--edge); box-shadow: -6px 0 20px #2b223026; }
+  .asking { padding-right: 400px; }
+}
+@media (min-width: 900px) and (max-width: 1400px) {
+  .asking :is(.choices, .split, .verdict, .advice, .code > div, .how ol, #site-tasks) { grid-template-columns: 1fr; }
+  .asking .log { flex: none; height: 320px; }
+  .asking :is(.watch, .run-head) { flex-direction: column; align-items: stretch; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ask[open] { animation: slide-in .25s ease-out; }
+  @keyframes slide-in { from { transform: translateX(100%); } }
+}
 .quick { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
-.chat { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; }
+.quick button { white-space: normal; text-align: left; }
+.chat { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .chat:empty { display: none; }
 .chat li { padding: 10px 14px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat .question { background: #f1ebe0; justify-self: end; max-width: 85%; }

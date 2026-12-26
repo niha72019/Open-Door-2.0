@@ -311,8 +311,10 @@ function reset(test) {
   $("screen-wait").hidden = false;
   $("screen-wait").textContent = "Opening the website…";
   $("results").hidden = true;
+  const askHadFocus = $("ask").contains(document.activeElement) || document.activeElement === $("ask-pinned");
   setupAsk(null);
   $("run").hidden = false;
+  if (askHadFocus) $("run-title").focus({preventScroll: true});
   const mine = !recorded && test.running && Boolean(stopKey(test));
   $("stop").hidden = !mine;
   $("stop").textContent = "Stop test";
@@ -484,6 +486,69 @@ async function showEnd(test) {
 // ---- Asking about the report ----
 // Answers come from the server, which sends the AI this report and nothing else.
 
+// The panel sits beside the report on wide screens, where both can be used. On
+// small screens it covers the report, so it is modal: Tab can't go behind it.
+const askBeside = matchMedia("(min-width: 900px)");
+let askOpener = null;  // the button that opened the panel, which gets the keyboard back
+
+// Making room for the panel rewraps the report, so hold the reader's place in it.
+function keepPlace(change) {
+  const parts = [...document.querySelectorAll("#verdict-card, #problems-title, #problem-list > li")];
+  const anchor = parts.find(part => part.getBoundingClientRect().bottom > 0);
+  const before = anchor?.getBoundingClientRect().top;
+  change();
+  if (anchor) scrollBy({top: anchor.getBoundingClientRect().top - before, behavior: "instant"});
+}
+
+function placeAsk() {
+  keepPlace(() => {
+    document.body.classList.toggle("asking", askBeside.matches);
+    $("ask-pinned").hidden = true;
+    if (askBeside.matches) $("ask").show();
+    else $("ask").showModal();
+  });
+}
+
+function openAsk(event) {
+  if (!$("ask").open) {
+    askOpener = event.currentTarget;
+    placeAsk();
+    $("chat-log").scrollTop = $("chat-log").scrollHeight;
+  }
+  $("question").focus({preventScroll: true});
+}
+
+function closeAsk() {
+  if (!$("ask").open) return;
+  keepPlace(() => {
+    $("ask").close();
+    document.body.classList.remove("asking");
+    $("ask-pinned").hidden = !askKey;
+  });
+  askOpener.focus();  // does nothing if a new test has just hidden the button
+}
+
+$("ask-open").onclick = $("ask-pinned").onclick = openAsk;
+$("ask-close").onclick = closeAsk;
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || event.isComposing || !$("ask").open) return;
+  event.preventDefault();
+  closeAsk();
+});
+// Phones can ask a modal dialog to close without an Esc key, such as with Back.
+$("ask").addEventListener("cancel", event => {
+  event.preventDefault();
+  closeAsk();
+});
+// Turning a phone or zooming can cross the line between beside and covering.
+askBeside.addEventListener("change", () => {
+  if (!$("ask").open) return;
+  const focused = document.activeElement;
+  $("ask").close();
+  placeAsk();
+  ($("ask").contains(focused) || askBeside.matches ? focused : $("question")).focus({preventScroll: true});
+});
+
 let askKey = null;  // which report the chat is about
 let askLeft = 0;
 let askBusy = false;
@@ -493,6 +558,12 @@ function chatEntry(className, who, text) {
   item.append(make("b", "", who), text);
   $("chat").append(item);
   return item;
+}
+
+// Scrolls the chat only, so the report beside it stays where it is.
+function showEntry(item) {
+  const log = $("chat-log");
+  log.scrollTo({top: item.offsetTop - log.offsetTop, behavior: reducedMotion() ? "auto" : "smooth"});
 }
 
 function askAlert(message) {
@@ -516,7 +587,9 @@ async function setupAsk(key) {
   $("quick").replaceChildren();
   $("question").value = "";
   askAlert("");
-  $("ask").hidden = true;
+  $("ask-open").hidden = $("ask-pinned").hidden = true;
+  document.body.classList.toggle("has-report", Boolean(key));
+  closeAsk();
   if (!key) return;
   try {
     const reply = await fetch(`/ask?report=${encodeURIComponent(key)}`);
@@ -534,7 +607,7 @@ async function setupAsk(key) {
     }
     askLeft = chat.left;
     showAskState();
-    $("ask").hidden = false;
+    $("ask-open").hidden = $("ask-pinned").hidden = false;
   } catch {}  // without the chat, the results are still complete
 }
 
@@ -552,7 +625,7 @@ async function askQuestion(text, typed) {
   showAskState();
   const asked = chatEntry("question", "You asked:", question);
   const waiting = chatEntry("answer waiting", "Answer:", "Thinking…");
-  waiting.scrollIntoView({block: "nearest", behavior: reducedMotion() ? "auto" : "smooth"});
+  showEntry(asked);
   $("ask-news").textContent = "Asking the AI. The answer will be read out when it arrives.";
   let reply = null, data;
   try {
@@ -571,6 +644,7 @@ async function askQuestion(text, typed) {
   if (reply?.ok) {
     waiting.className = "answer";
     waiting.replaceChildren(make("b", "", "Answer:"), data.answer);
+    showEntry(asked);
     if (typed) $("question").value = "";
     $("ask-news").textContent = `Answer: ${data.answer}`;
   } else {
