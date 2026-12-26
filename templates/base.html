@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ t("Open Door: can a blind person use your website?") }}{% endblock %}</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+{% block head %}{% endblock %}
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <p class="brand">{% block brand %}Open Door{% endblock %}</p>
+      <nav class="languages" aria-label="Language / भाषा">
+        {% for code, name in languages.items() %}
+        <a href="?lang={{ code }}" lang="{{ code }}" hreflang="{{ code }}"{% if code == lang %} aria-current="true"{% endif %}>{{ name }}</a>
+        {% endfor %}
+      </nav>
+    </div>
+    {% block heading %}{% endblock %}
+  </div>
+</header>
+
+<main class="wrap">
+{% block main %}{% endblock %}
+</main>
+
+{% block after %}{% endblock %}
+<footer class="wrap quiet">{{ t("Built with Strands Agents (an AWS open-source project) and hosted on Amazon EC2. Uses Google Gemini, Playwright and Flask. The blanket charity is made up.") }}</footer>
+{% block scripts %}{% endblock %}
+</body>
+</html>

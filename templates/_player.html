@@ -1,0 +1,103 @@
+  <p id="status" class="for-screen-readers" role="status"></p>
+  <p id="step-news" class="for-screen-readers" aria-live="polite"></p>
+
+  <section id="run" aria-labelledby="run-title" hidden>
+    <div class="run-head">
+      <div>
+        <p class="badge"></p>
+        <h2 id="run-title" tabindex="-1"></h2>
+        <p id="run-task"></p>
+      </div>
+      <button type="button" id="stop" class="secondary" hidden>{{ t("Stop test") }}</button>
+      <button type="button" id="again" class="secondary" hidden>{{ t("Play it back") }}</button>
+      <div id="playback" hidden>
+        <button type="button" id="pause" class="secondary">{{ t("Pause") }}</button>
+        <button type="button" id="skip" class="secondary">{{ t("Skip to results") }}</button>
+      </div>
+    </div>
+    <div class="split">
+      <section class="card" aria-labelledby="see-title">
+        <h3 id="see-title">{{ t("What you see") }}</h3>
+        <div class="screen">
+          <img id="screen" alt="" hidden>
+          <div id="outline" class="outline" hidden></div>
+          <p id="screen-wait"></p>
+        </div>
+        <p id="outline-note" class="quiet">{{ t("The pink outline shows where the keyboard is.") }}</p>
+      </section>
+      <section class="card hears" aria-labelledby="hear-title">
+        <div class="card-head">
+          <h3 id="hear-title">{{ t("What a blind visitor hears") }}</h3>
+          <button type="button" id="listen" class="secondary">{{ t("Listen") }}</button>
+        </div>
+        <div id="log" class="log" role="log" aria-live="off" tabindex="0" aria-labelledby="hear-title">
+          <ol id="steps"></ol>
+        </div>
+        <p id="counter" class="quiet"></p>
+      </section>
+    </div>
+  </section>
+
+  <section id="results" aria-labelledby="verdict" hidden>
+    <p id="print-about" class="print-only"></p>
+    <div id="verdict-card" class="card verdict">
+      <div>
+        <p class="badge"></p>
+        <h2 id="verdict"></h2>
+        <p id="story"></p>
+        <p id="checked-by" class="quiet"></p>
+        <div class="actions">
+          <button type="button" id="ask-open" class="primary" aria-haspopup="dialog" hidden>{{ t("Ask about this report") }}</button>
+          <button type="button" id="pdf" class="secondary">{{ t("Download as PDF") }}</button>
+        </div>
+      </div>
+      <figure id="key-figure">
+        <div class="screen">
+          <img id="key-screen" alt="">
+          <div id="key-outline" class="outline" hidden></div>
+        </div>
+        <figcaption id="key-caption"></figcaption>
+      </figure>
+    </div>
+    <section id="saved" class="card saved" aria-labelledby="saved-title" hidden>
+      <h2 id="saved-title">{{ t("Saved test") }}</h2>
+      <p id="saved-until"></p>
+      <p id="saved-place"><a id="saved-link"></a></p>
+      <div id="saved-actions" class="actions">
+        <button type="button" id="copy-link" class="secondary">{{ t("Copy link") }}</button>
+        <button type="button" id="get-video" class="secondary">{{ t("Download video") }}</button>
+        <a id="get-replay" class="secondary">{{ t("Download accessible replay") }}</a>
+        <button type="button" id="delete-saved" class="secondary danger" hidden>{{ t("Delete") }}</button>
+      </div>
+      <p id="saved-news" role="status" tabindex="-1"></p>
+    </section>
+    <div id="problems">
+      <h2 id="problems-title"></h2>
+      <p id="problems-note" class="quiet"></p>
+      <ul id="problem-list"></ul>
+    </div>
+  </section>
+
+  <button type="button" id="ask-pinned" class="primary ask-pinned" aria-haspopup="dialog" hidden>{{ t("Ask") }}<span class="for-screen-readers"> {{ t("about this report") }}</span></button>
+
+  <dialog id="ask" class="ask" aria-labelledby="ask-title" aria-describedby="ask-intro">
+    <div class="ask-head">
+      <h2 id="ask-title">{{ t("Ask about this report") }}</h2>
+      <button type="button" id="ask-close" class="secondary">{{ t("Close") }}</button>
+    </div>
+    <p id="ask-intro" class="quiet">{{ t("An AI answers using only this report, in plain words. It can be wrong, so check anything important.") }}</p>
+    <div id="quick" class="quick" role="group" aria-label="{{ t('Quick questions') }}"></div>
+    <div id="chat-log" class="chat-log" role="group" aria-label="{{ t('Your questions and the answers') }}" tabindex="0">
+      <ol id="chat" class="chat"></ol>
+    </div>
+    <form id="ask-form" novalidate>
+      <label for="question" class="field-label">{{ t("Your question") }}</label>
+      <div class="ask-row">
+        <input type="text" id="question" maxlength="300" autocomplete="off" aria-describedby="ask-left ask-alert">
+        <button type="submit" id="ask-send" class="primary">{{ t("Ask") }}</button>
+      </div>
+      <p id="ask-left" class="quiet"></p>
+      <p id="ask-alert" role="alert"></p>
+    </form>
+    <p id="ask-news" class="for-screen-readers" aria-live="polite"></p>
+  </dialog>

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+<title>{{ report.verdict }} – {{ t("Open Door report") }}</title>
+<style>
+body { margin: 0 auto; max-width: 60rem; padding: 1.5rem; background: #fffdf9; color: #2b2230; font: 1.1rem/1.6 "Segoe UI", "Nirmala UI", "Noto Sans Devanagari", system-ui, sans-serif; overflow-wrap: anywhere; }
+h1, h2, h3 { line-height: 1.35; } h1, h3 { color: #8f2d3a; }
+a { color: #23594c; } a:focus-visible { outline: 3px solid #1a5fb4; outline-offset: 3px; }
+dt { font-weight: 700; } dd { margin: 0 0 .5rem; }
+.steps > li { margin-bottom: 2rem; } .problem > p { border-left: 5px solid #8f2d3a; padding-left: .8rem; }
+.shot { position: relative; border: 1px solid #8b7b6a; overflow: hidden; } .shot img { display: block; width: 100%; height: auto; }
+.outline { position: absolute; border-radius: 3px; box-shadow: 0 0 0 2px white, 0 0 0 6px #ff1f8f, 0 0 0 8px #2b2230; }
+pre { padding: .7rem 1rem; background: #f1ebe0; white-space: pre-wrap; font: .9rem/1.5 Consolas, monospace; }
+</style>
+</head>
+<body>
+<header>
+  <p>{{ t("Open Door report") }}</p>
+  <h1>{{ report.verdict }}</h1>
+  <p>{{ t("This file works without the internet. It holds a saved test as text, with a picture for each step.") }}</p>
+  <p><a href="#steps">{{ t("Skip to every step") }}</a></p>
+</header>
+<main>
+  <section aria-labelledby="result">
+    <h2 id="result">{{ t("Result") }}</h2>
+    <dl>
+      <dt>{{ t("Website") }}</dt><dd>{{ test.title }}</dd>
+      <dt>{{ t("Visitor") }}</dt><dd>{{ test.who }}. {{ test.task }}</dd>
+      <dt>{{ t("Date") }}</dt><dd>{{ test.recorded_on }}</dd>
+    </dl>
+    <p>{{ report.story }}</p>
+    <p>{{ report.source }}</p>
+  </section>
+  <section aria-labelledby="fix">
+    <h2 id="fix">{{ report.problems_title }}</h2>
+    <p>{{ report.problems_note }}</p>
+    {% for group in report.groups %}
+    <section aria-labelledby="problem-{{ loop.index }}">
+      <h3 id="problem-{{ loop.index }}">{{ group.title }}</h3>
+      <h4>{{ t("Why this matters") }}</h4>
+      <p>{{ group.why }}</p>
+      <h4>{{ t("How to fix it") }}</h4>
+      <p>{{ group.how }}</p>
+      {% if group.fix_code %}<pre lang="en" translate="no"><code>{{ group.fix_code }}</code></pre>{% endif %}
+      <h4>{{ t("Where we found it") }}</h4>
+      <ul>
+        {% for item in group["items"][:8] %}
+        <li>{{ item.problem }}
+          {% if item.html and item.fixed_html %}
+          <p>{{ t("Before") }}</p><pre lang="en" translate="no"><code>{{ item.html[:900] }}</code></pre>
+          <p>{{ t("After") }}</p><pre lang="en" translate="no"><code>{{ item.fixed_html[:900] }}</code></pre>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% if group["items"]|length > 8 %}<p>{{ t("And {n} more like these.", n=group["items"]|length - 8) }}</p>{% endif %}
+    </section>
+    {% endfor %}
+  </section>
+  <section aria-labelledby="steps">
+    <h2 id="steps" tabindex="-1">{{ t("Every step") }}</h2>
+    <ol class="steps">
+      {% for step in test.steps %}
+      <li{% if step.problem %} class="problem"{% endif %}>
+        <p>{{ step.line }}</p>
+        {% if images[loop.index0] %}
+        <div class="shot"><img src="data:image/jpeg;base64,{{ images[loop.index0] }}" width="1280" height="800" alt="{{ step.alt }}">
+        {%- if step.box %}<div class="outline" style="left:{{ step.box.left * 100 }}%;top:{{ step.box.top * 100 }}%;width:{{ step.box.width * 100 }}%;height:{{ step.box.height * 100 }}%"></div>{% endif %}</div>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+</main>
+</body>
+</html>

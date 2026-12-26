@@ -27,6 +27,16 @@ You can also test the page for two more visitors, using plain code and no AI:
 
 ![Diagram of one Open Door test. The visitor's browser connects to an Amazon EC2 server in Mumbai, where Nginx and Gunicorn run the Flask app. The app starts an AI agent built with Strands Agents. The agent asks Google Gemini which key to press next, then presses it in a hidden Chrome browser controlled by Playwright. Chrome opens the website being tested and reports what a screen reader would say. Separate code checks find unnamed buttons, unlabelled boxes and mouse-only controls, and suggest fixes.](docs/architecture.png)
 
+## Save, share and translate
+
+Tick "Save this test" before you start, and the finished test gets its own link with:
+
+- **Download video:** a small MP4 with every step written as a caption. The server makes one video at a time.
+- **Download accessible replay:** one HTML file with the steps as text, described pictures and the results. It works offline with a screen reader.
+- **Delete:** shown only in the browser that saved the test.
+
+Any results can also be saved with **Download as PDF**. The interface, reports and chat work in **English and Hindi**. The translations are written in `words.py`, not made by AI.
+
 ## What it finds and fixes
 
 | Problem | Suggested fix |
@@ -68,7 +78,9 @@ Open Door is a quick first check for these problems, not a full accessibility au
 - It allows 15 live AI tests a day in total, and each visitor waits 2 minutes between them. Keyboard and low vision tests don't use the AI, so they don't count; each visitor waits 20 seconds between them. Recorded tests don't count either.
 - Each visitor can ask 10 questions about each report, and the app allows 200 questions a day in total, counted apart from the live tests. Questions and AI tests share the same pause between Gemini requests.
 - When answering questions, Gemini gets only the report. Text that came from the tested website is kept in a separate block marked as data, and Gemini is told never to follow instructions inside it.
-- Finished tests of our two examples are saved as recordings, so anyone can watch any of the three visitors under "Watch a recorded test". Only the 3 newest keyboard and low vision recordings of each example are kept, and those tests of real websites aren't saved. Run `python pick_recording.py` to choose which recording visitors see.
+- Only the visitor who started a test can watch it. Everyone else sees "A test is running", with no pictures or steps.
+- Nothing is saved unless you tick "Save this test". A saved test gets a link that can't be guessed, only the browser that saved it can delete it, and it is deleted after 30 days.
+- "Watch a recorded test" shows only recordings chosen by the site's owner with `python pick_recording.py`.
 
 ## Run it locally
 
@@ -101,6 +113,10 @@ You need Python 3.12 or newer and a [Gemini API key](https://aistudio.google.com
 5. Run `python app.py` and open [http://127.0.0.1:5000](http://127.0.0.1:5000).
 
 To try the questions without using Gemini, start the app with `OPEN_DOOR_STAND_IN=1` and a scripted stand-in answers instead.
+
+Videos use `ffmpeg` if it is installed, or else the copy that comes with `imageio-ffmpeg`. On a Linux server, also install a Hindi font, or Hindi captions show empty boxes: `sudo apt install fonts-noto-core`.
+
+To fill "Watch a recorded test", test one of our examples with "Save this test" ticked, then choose it with `python pick_recording.py`.
 
 You can also run each code check on its own, with a file or a link: `python checks.py`, `python keyboard.py` and `python low_vision.py` (each checks `pages/broken.html` unless you give it another page).
 

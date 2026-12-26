@@ -3,26 +3,33 @@
 Run:  python app.py      then open http://127.0.0.1:5000
 """
 import asyncio
+import base64
+import hmac
 import json
 import re
 import secrets
-import shutil
 import threading
 import time
 from collections import OrderedDict
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 
 from dotenv import load_dotenv
-from flask import Flask, Response, abort, jsonify, render_template, request, send_from_directory
+from flask import (Flask, Response, abort, jsonify, make_response, render_template, request, send_file,
+                   send_from_directory)
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+import saved
+import video
 from agent import GOAL, MAX_STEPS, AIUnavailable, gemini_wait, run_test
 from ask import ASK_LIMIT, QUICK_QUESTIONS, AskError, answer
 from checks import group_problems
 from keyboard import MAX_TABS, check_keyboard
 from low_vision import check_low_vision
+from reports import LABELS, present
 from safety import PastedPage, SiteError, check_link
+from words import HINDI, LANGUAGES, t, translate, translate_date
 
 ROOT = Path(__file__).parent
 EXAMPLES = {
@@ -33,15 +40,15 @@ PASTE_LIMIT = 500_000  # bytes of HTML, the most that can be pasted
 TASKS = ["Find how to donate", "Find the contact page", "Find how to ask for help"]
 # Who the page is tested for. Only the screen reader test uses the AI.
 PERSONAS = {
-    "screen-reader": {"label": "Screen reader", "check": None, "limit": MAX_STEPS},
-    "keyboard": {"label": "Keyboard only", "check": check_keyboard, "limit": MAX_TABS,
+    "screen-reader": {"check": None, "limit": MAX_STEPS},
+    "keyboard": {"check": check_keyboard, "limit": MAX_TABS,
                  "task": "Press Tab through the page, with no mouse"},
-    "low-vision": {"label": "Low vision", "check": check_low_vision, "limit": None,
+    "low-vision": {"check": check_low_vision, "limit": None,
                    "task": "Read the page at 200% zoom and 320 pixels wide"},
 }
 LIVE_PACE = 0.6  # seconds between steps of the code checks, so people watching can follow them
 RECORDINGS = ROOT / "recordings"
-KEEP_RECORDINGS = 3  # newest code-check recordings kept for each example, as anyone can make them
+KEEP_TESTS = 20  # newest tests kept in memory, so their owners can go on reading and asking
 TIME_LIMIT = 300  # seconds, so a silent AI service cannot block later tests
 TESTS_PER_DAY = 15
 WAIT_SECONDS = 120  # for each visitor, counted from the end of their last test
@@ -57,12 +64,13 @@ app.config["MAX_CONTENT_LENGTH"] = 6 * PASTE_LIMIT + 10_000  # JSON can write on
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=0)
 one_at_a_time = threading.Lock()
 current = {"id": 0, "running": False}
-screenshots = {}
 control = {}  # what is needed to stop the current test
 stop_guard = threading.Lock()
 last_tests = {}  # visitor -> when their last AI test ended
 last_checks = {}  # visitor -> when their last test of any kind ended
-finished = OrderedDict()  # report key -> a finished live test, for questions about it
+# token -> a test, its pictures and its secret key. The key proves who started the test. The
+# token can't be guessed either, and stands in the addresses of the test's pictures and chat.
+tests = OrderedDict()
 chats = OrderedDict()  # (visitor, report key) -> their questions and answers
 asking = set()  # visitors waiting for an answer
 chat_guard = threading.Lock()
@@ -129,7 +137,9 @@ def pasted_page_note(html):
     return None
 
 
-def run_in_background(test, pictures, page, goal, control, person):
+def run_in_background(entry, page, goal, control, person, save):
+    test, pictures = entry["test"], entry["pictures"]
+
     def on_step(step, picture):
         if picture:
             pictures[len(test["steps"]) + 1] = picture
@@ -171,11 +181,9 @@ def run_in_background(test, pictures, page, goal, control, person):
             test["report"] = {key: value for key, value in report.items() if key != "steps"}
         if isinstance(page, PastedPage):
             test["report"]["note"] = pasted_page_note(page.html)
-        # Pasted pages may be private, so they are never saved. Code checks of real
-        # sites cost nothing, so recording them all could fill the disk.
-        elif uses_ai or test["site"] in EXAMPLES:
-            test["recorded"] = save_recording(test, pictures, goal)
-        remember(test)
+        if save:
+            keep(entry, goal)
+        test["report_key"] = f"live-{entry['token']}"
     except asyncio.CancelledError:
         test["stopped"] = True
     except SiteError as error:
@@ -213,84 +221,93 @@ def describe(report):
     }
 
 
-def save_recording(test, pictures, goal):
-    now = datetime.now()
-    folder = RECORDINGS / f"{now:%Y%m%d-%H%M%S}-{test['site']}-{test['persona']}"
-    kept = ("site", "persona", "limit", "title", "task", "real_site", "steps", "report")
-    details = {**{key: test[key] for key in kept}, "goal": goal, "recorded_on": f"{now.day} {now:%B %Y}"}
+def keep(entry, goal):
+    """Save a finished test, because its visitor asked for that."""
     try:
-        folder.mkdir(parents=True)
-        for number, picture in pictures.items():
-            (folder / f"{number}.jpg").write_bytes(picture)
-        # Written last, so a folder with test.json is always complete.
-        (folder / "test.json").write_text(json.dumps(details, ensure_ascii=False, indent=1), encoding="utf-8")
+        name, key, until = saved.save(entry["test"], entry["pictures"], goal)
+        entry["test"]["saved"] = {"id": name, "delete_key": key, "until": until}
+    except saved.SaveFull:
+        entry["test"]["save_error"] = "There is no room to save more tests right now, so this one wasn’t saved."
     except OSError as error:
-        print("Recording not saved:", error)
-        return False
-    if test["persona"] != "screen-reader":
-        for old in recordings_of(test["site"], test["persona"])[KEEP_RECORDINGS:]:
-            shutil.rmtree(old, ignore_errors=True)
-    return True
+        print("Test not saved:", error)
+        entry["test"]["save_error"] = "This test couldn’t be saved."
 
 
-def recordings_of(site, persona):
-    """Timed recordings of one example for one visitor, newest first."""
-    found = RECORDINGS.glob(f"[0-9]*-{site}-{persona}")
-    if persona == "screen-reader":  # made before tests had personas
-        found = [*found, *RECORDINGS.glob(f"[0-9]*-{site}")]
-    return sorted(found, reverse=True)
-
-
-def remember(test):
-    """Keep a finished live test, so people can ask about it after the next one starts."""
-    key = f"live-{test['id']}"
-    finished[key] = {name: test[name] for name in ("site", "persona", "title", "task", "real_site", "report")}
-    while len(finished) > 20:
-        finished.popitem(last=False)
-    test["report_key"] = key
+def read_recording(folder):
+    try:
+        return json.loads((folder / "test.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
 
 
 def find_report(key):
-    """A finished test by its report key: a recent live test or a recording."""
-    key = str(key or "")
-    if key in finished:
-        return finished[key]
-    name = key.removeprefix("rec-")
-    if key.startswith("rec-") and re.fullmatch(r"[A-Za-z0-9_-]+", name):
-        try:
-            return {"persona": "screen-reader",
-                    **json.loads((RECORDINGS / name / "test.json").read_text(encoding="utf-8"))}
-        except (OSError, ValueError):
-            pass
-    return None
+    """A finished test by its report key: a recent test, a chosen recording or a saved test."""
+    kind, _, name = str(key or "").partition("-")
+    if kind == "live" and name in tests and tests[name]["test"]["report"]:
+        return tests[name]["test"]
+    if kind == "rec" and re.fullmatch(r"example-[a-z-]+", name):
+        return read_recording(RECORDINGS / name)
+    return saved.load(name) if kind == "saved" else None
 
 
 def find_recording(site, persona):
-    """The chosen recording of an example for one visitor, or else the newest one."""
+    """The recording chosen with pick_recording.py, or None. Visitors' tests are never used."""
     chosen = [RECORDINGS / f"example-{site}-{persona}"]
-    if persona == "screen-reader":
+    if persona == "screen-reader":  # chosen before tests had personas
         chosen.append(RECORDINGS / f"example-{site}")
-    return next((folder for folder in [*chosen, *recordings_of(site, persona)]
-                 if (folder / "test.json").exists()), None)
+    return next((folder for folder in chosen if (folder / "test.json").exists()), None)
+
+
+def language():
+    """The language asked for, or the one this browser used last."""
+    asked = request.args.get("lang") or request.cookies.get("lang")
+    return asked if asked in LANGUAGES else "en"
+
+
+def say(status=200, message="", **more):
+    """An answer with a message, in the visitor's language."""
+    return jsonify(message=translate(message, language()), **more), status
+
+
+def show_page(template, status=200, **values):
+    lang = language()
+    page = make_response(render_template(template, lang=lang, languages=LANGUAGES, t=partial(t, lang=lang),
+                                         words=HINDI if lang == "hi" else {}, labels=LABELS, **values), status)
+    page.set_cookie("lang", lang, max_age=365 * 24 * 3600, samesite="Lax")
+    return page
+
+
+@app.before_request
+def tidy():
+    saved.sweep()
+
+
+@app.after_request
+def keep_private(answer):
+    # A report's address is its only lock, so it must not leak to other sites or search engines.
+    answer.headers["Referrer-Policy"] = "no-referrer"
+    if request.path.startswith(("/report/", "/picture/", "/status")):
+        answer.headers["X-Robots-Tag"] = "noindex"
+        answer.headers["Cache-Control"] = "private, no-store"
+    return answer
 
 
 @app.get("/")
 def home():
     recorded = {who: {site: find_recording(site, who) is not None for site in EXAMPLES} for who in PERSONAS}
-    labels = {who: persona["label"] for who, persona in PERSONAS.items()}
     any_recorded = any(any(sites.values()) for sites in recorded.values())
-    return render_template("index.html", tasks=TASKS, max_steps=MAX_STEPS, recorded=recorded, labels=labels,
-                           any_recorded=any_recorded, paste_limit=PASTE_LIMIT)
+    return show_page("index.html", tasks=TASKS, recorded=recorded, any_recorded=any_recorded,
+                     paste_limit=PASTE_LIMIT, keep_days=saved.KEEP_DAYS)
 
 
 @app.post("/test")
 def start_test():
-    global current, screenshots, control
+    global current, control
     choice = request.get_json(silent=True) or {}
     site = choice.get("site")
     persona = choice.get("persona") or "screen-reader"
     if persona not in PERSONAS:
-        return jsonify(message="Choose who the page should be tested for."), 400
+        return say(400, "Choose who the page should be tested for.")
     uses_ai = persona == "screen-reader"
     if site in EXAMPLES:
         page, title, task, goal = EXAMPLES[site]["path"], EXAMPLES[site]["title"], "Request 2 blankets", GOAL
@@ -299,52 +316,53 @@ def start_test():
         link = str(choice.get("link") or "").strip()
         html = str(choice.get("html") or "")
         if site == "link" and not link:
-            return jsonify(message="Paste a website link, or choose one of our examples.", field="link"), 400
+            return say(400, "Paste a website link, or choose one of our examples.", field="link")
         if site == "paste":
             if not html.strip():
-                return jsonify(message="Paste your page’s HTML first.", field="html"), 400
+                return say(400, "Paste your page’s HTML first.", field="html")
             if len(html.encode("utf-8", "replace")) > PASTE_LIMIT:
-                return jsonify(message=f"That page is too big. The most you can paste is {PASTE_LIMIT // 1000} KB.",
-                               field="html"), 400
+                return say(400, f"That page is too big. The most you can paste is {PASTE_LIMIT // 1000} KB.",
+                           field="html")
             if not re.search(r"<[a-zA-Z!]", html):
-                return jsonify(message="That doesn’t look like HTML. Open your page, press Ctrl+U to see its code, "
-                                       "then copy all of it.", field="html"), 400
+                return say(400, "That doesn’t look like HTML. Open your page, press Ctrl+U to see its code, "
+                                "then copy all of it.", field="html")
         if uses_ai and not task:
-            return jsonify(message="Choose a task, or type your own.", field="own-task"), 400
+            return say(400, "Choose a task, or type your own.", field="own-task")
         if site == "paste":
             page, title = PastedPage(html), "Your pasted page"
         else:
             try:
                 page = title = check_link(link)
             except SiteError as error:
-                return jsonify(message=str(error), field="link"), 400
+                return say(400, str(error), field="link")
     else:
-        return jsonify(message="Choose a website to test."), 400
+        return say(400, "Choose a website to test.")
     if not uses_ai:
         task = goal = PERSONAS[persona]["task"]
 
     if not one_at_a_time.acquire(blocking=False):
-        return jsonify(message="A test is already running"), 409
+        return say(409, "A test is running. You can start yours when it finishes.")
     person = request.remote_addr
     refusal = why_not_now(person, uses_ai)
     if refusal:
         one_at_a_time.release()
-        return jsonify(message=refusal), 429
+        return say(429, refusal)
     if uses_ai:
         count("tests")
-    screenshots = {}
-    control = {"key": secrets.token_urlsafe()}
-    number = current["id"] + 1
+    key, token = secrets.token_urlsafe(), secrets.token_urlsafe(16)
+    control = {"key": key}
     current = {
-        "id": number, "running": True, "site": site, "title": title, "task": task,
+        "id": current["id"] + 1, "running": True, "site": site, "title": title, "task": task,
         "persona": persona, "limit": PERSONAS[persona]["limit"],
-        "real_site": site not in EXAMPLES, "steps": [], "report": None, "error": None,
-        "pictures": f"/picture/{number}", "recorded": False, "report_key": None,
-        "stopping": False, "stopped": False,
+        "real_site": site not in EXAMPLES, "steps": [], "report": None, "error": None, "report_key": None,
+        "stopping": False, "stopped": False, "saved": None, "save_error": None,
     }
-    details = (current, screenshots, page, goal, control, person)
-    threading.Thread(target=run_in_background, args=details, daemon=True).start()
-    return jsonify(message="Test started", id=number, stop_key=control["key"]), 202
+    tests[token] = entry = {"test": current, "pictures": {}, "key": key, "token": token}
+    while len(tests) > KEEP_TESTS:
+        tests.popitem(last=False)
+    save = choice.get("save") is True
+    threading.Thread(target=run_in_background, args=(entry, page, goal, control, person, save), daemon=True).start()
+    return jsonify(message="Test started", id=current["id"], stop_key=key), 202
 
 
 @app.post("/stop")
@@ -353,44 +371,130 @@ def stop_test():
     with stop_guard:
         # The app is public, so one visitor must not be able to stop another's test.
         if not key or key != control.get("key"):
-            return jsonify(message="Only the person who started this test can stop it."), 403
+            return say(403, "Only the person who started this test can stop it.")
         # A second cancel would interrupt the browser while it closes.
         if current["running"] and not current["stopping"]:
             current["stopping"] = True
             if "task" in control:
                 control["loop"].call_soon_threadsafe(control["task"].cancel)
-    return jsonify(message="Stopping"), 202
+    return say(202, "Stopping")
+
+
+def shown_as(test, pictures, report_key, **more):
+    """A finished or running test, ready for the page to play."""
+    return {**present(test, language()), "pictures": pictures, "report_key": report_key, **more}
 
 
 @app.get("/status")
 def status():
-    return jsonify(current)
+    """The test itself for whoever started it. Everyone else learns only whether one is running."""
+    number, key = request.args.get("id", type=int), request.headers.get("X-Test-Key", "")
+    entry = next((entry for entry in list(tests.values()) if entry["test"]["id"] == number), None)
+    if not entry or not hmac.compare_digest(entry["key"].encode(), key.encode()):
+        return jsonify(mine=False, running=current["running"])
+    test, lang = entry["test"], language()
+    return jsonify(shown_as(
+        test, f"/picture/{entry['token']}", test["report_key"], mine=True, id=test["id"], running=test["running"],
+        stopped=test["stopped"], error=translate(test["error"], lang),
+        saved=test["saved"] and {**test["saved"], "until": translate_date(test["saved"]["until"], lang)},
+        save_error=translate(test["save_error"], lang)))
 
 
-@app.get("/picture/<int:test_id>/<int:step>.jpg")
-def picture(test_id, step):
-    if test_id != current["id"] or step not in screenshots:
+@app.get("/picture/<token>/<int:step>.jpg")
+def picture(token, step):
+    if token not in tests or step not in tests[token]["pictures"]:
         abort(404)
-    return Response(screenshots[step], mimetype="image/jpeg")
+    return Response(tests[token]["pictures"][step], mimetype="image/jpeg")
 
 
 @app.get("/recording/<site>/<persona>")
 def recording(site, persona):
     folder = find_recording(site, persona) if site in EXAMPLES and persona in PERSONAS else None
-    if not folder:
-        return jsonify(message="There is no recording of this test yet."), 404
-    details = json.loads((folder / "test.json").read_text(encoding="utf-8"))
-    return jsonify({"persona": "screen-reader", **details, "pictures": f"/recorded/{folder.name}",
-                    "report_key": f"rec-{folder.name}"})
+    test = folder and read_recording(folder)
+    if not test:
+        return say(404, "There is no recording of this test yet.")
+    return jsonify(shown_as(test, f"/recorded/{folder.name}", f"rec-{folder.name}"))
+
+
+# ---- Saved tests ----
+
+def saved_test(name):
+    """A saved test and its folder. Stops with "not found" if it was deleted or has expired."""
+    folder, test = saved.folder_of(name), saved.load(name)
+    if not folder or not test:
+        abort(404)
+    return folder, test
+
+
+def file_name(test, ending):
+    return f"open-door-{test['persona']}-{test['site']}.{ending}"
+
+
+@app.get("/report/<name>")
+def report_page(name):
+    test = saved.load(name)
+    if not test:
+        return show_page("gone.html", 404, keep_days=saved.KEEP_DAYS)
+    return show_page("report.html", test=shown_as(
+        test, f"/report/{name}", f"saved-{name}", saved={"id": name, "until": translate_date(test["expires_on"], language())}))
+
+
+@app.get("/report/<name>/<int:step>.jpg")
+def saved_picture(name, step):
+    folder, _ = saved_test(name)
+    return send_from_directory(folder, f"{step}.jpg")
+
+
+@app.post("/report/<name>/delete")
+def delete_report(name):
+    if not saved.folder_of(name):
+        return say(404, "This saved test is no longer available.")
+    if not saved.delete(name, (request.get_json(silent=True) or {}).get("key")):
+        return say(403, "Only the person who saved this test can delete it.")
+    return say(200, "The saved test was deleted. Its link no longer works.")
+
+
+@app.get("/report/<name>/replay.html")
+def replay(name):
+    folder, test = saved_test(name)
+    lang = language()
+    shown = present(test, lang)
+    images = [base64.b64encode((folder / f"{n}.jpg").read_bytes()).decode()
+              if (folder / f"{n}.jpg").exists() else None for n in range(1, len(shown["steps"]) + 1)]
+    page = make_response(render_template("replay.html", lang=lang, t=partial(t, lang=lang), test=shown,
+                                         report=shown["report"], images=images))
+    page.headers["Content-Disposition"] = f'attachment; filename="{file_name(test, "html")}"'
+    return page
+
+
+@app.route("/report/<name>/video", methods=["GET", "POST"])
+def video_state(name):
+    """POST starts making the video; GET says how it is going."""
+    folder, test = saved_test(name)
+    target = folder / f"video-{language()}.mp4"
+    state = video.start(test, folder, language(), target) if request.method == "POST" else video.state(target)
+    if state == "busy":
+        return say(429, "Another video is being made. Please try again in a minute.")
+    return jsonify(state=state)
+
+
+@app.get("/report/<name>/video.mp4")
+def video_file(name):
+    folder, test = saved_test(name)
+    target = folder / f"video-{language()}.mp4"
+    if not target.exists():
+        abort(404)
+    return send_file(target, mimetype="video/mp4", as_attachment=True, download_name=file_name(test, "mp4"))
 
 
 @app.get("/ask")
 def chat_so_far():
     key = request.args.get("report")
     if not find_report(key):
-        return jsonify(message="This report is no longer available. Run the test again to ask about it."), 404
+        return say(404, "This report is no longer available. Run the test again to ask about it.")
     history = chats.get((request.remote_addr, key), [])
-    return jsonify(history=history, left=ASK_LIMIT - len(history), quick=QUICK_QUESTIONS)
+    return jsonify(history=history, left=ASK_LIMIT - len(history),
+                   quick=[t(question, language()) for question in QUICK_QUESTIONS])
 
 
 @app.post("/ask")
@@ -399,7 +503,7 @@ def ask_about_report():
     key, person = choice.get("report"), request.remote_addr
     test = find_report(key)
     if not test:
-        return jsonify(message="This report is no longer available. Run the test again to ask about it."), 404
+        return say(404, "This report is no longer available. Run the test again to ask about it.")
     with chat_guard:
         history = chats.get((person, key), [])
         new_day()
@@ -415,11 +519,11 @@ def ask_about_report():
             refusal = None
             asking.add(person)
     if refusal:
-        return jsonify(message=refusal, left=ASK_LIMIT - len(history)), 429
+        return say(429, refusal, left=ASK_LIMIT - len(history))
     try:
-        question, reply = answer(test, history, choice.get("question"))
+        question, reply = answer(test, history, choice.get("question"), language())
     except AskError as error:
-        return jsonify(message=str(error), left=ASK_LIMIT - len(history)), 400
+        return say(400, str(error), left=ASK_LIMIT - len(history))
     finally:
         with chat_guard:
             asking.discard(person)
@@ -434,6 +538,8 @@ def ask_about_report():
 
 @app.get("/recorded/<folder>/<int:step>.jpg")
 def recorded_picture(folder, step):
+    if not re.fullmatch(r"example-[a-z-]+", folder):
+        abort(404)
     return send_from_directory(RECORDINGS, f"{folder}/{step}.jpg")
 
 

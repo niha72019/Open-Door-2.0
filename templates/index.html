@@ -1,219 +1,134 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Open Door: can a blind person use your website?</title>
-<link rel="icon" href="data:,">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-<body>
-<header>
-  <div class="wrap">
-    <p class="brand">Open Door</p>
-    <h1>Can a blind person use your website? Let an AI find out.</h1>
-    <p class="lead">Like a crash-test dummy for websites: an AI uses the page the way a blind person does, using only the keyboard and what a screen reader says, and shows where they’d get stuck. You can also check the page for people who only use a keyboard, and for people with low vision.</p>
-  </div>
-</header>
+{% extends "base.html" %}
+{% block heading %}
+    <h1>{{ t("Can a blind person use your website? Let an AI find out.") }}</h1>
+    <p class="lead">{{ t("Like a crash-test dummy for websites: an AI uses the page the way a blind person does, using only the keyboard and what a screen reader says, and shows where they’d get stuck. You can also check the page for people who only use a keyboard, and for people with low vision.") }}</p>
+{% endblock %}
 
-<main class="wrap">
+{% block main %}
   <form id="start" class="card" novalidate>
     <div class="choices">
       <section aria-labelledby="site-title">
-        <h2 id="site-title"><span class="number">Step 1</span> Choose a website</h2>
+        <h2 id="site-title"><span class="number">{{ t("Step 1") }}</span> {{ t("Choose a website") }}</h2>
         <button type="button" id="try-broken" class="example" aria-pressed="false">
-          <strong>Try our example</strong>
-          <span>A blanket charity’s page with hidden problems</span>
+          <strong>{{ t("Try our example") }}</strong>
+          <span>{{ t("A blanket charity’s page with hidden problems") }}</span>
         </button>
         <button type="button" id="try-fixed" class="example" aria-pressed="false">
-          <strong>Try the fixed example</strong>
-          <span>The same page after the problems are repaired</span>
+          <strong>{{ t("Try the fixed example") }}</strong>
+          <span>{{ t("The same page after the problems are repaired") }}</span>
         </button>
-        <label for="link" class="field-label">Or paste a link to any public website</label>
+        <label for="link" class="field-label">{{ t("Or paste a link to any public website") }}</label>
         <input type="url" id="link" placeholder="https://" autocomplete="off" aria-describedby="alert">
         <button type="button" id="try-paste" class="example paste" aria-expanded="false" aria-controls="paste">
-          <strong>Paste your page’s HTML</strong>
-          <span>For a page that isn’t online yet, or a site that blocks testing</span>
+          <strong>{{ t("Paste your page’s HTML") }}</strong>
+          <span>{{ t("For a page that isn’t online yet, or a site that blocks testing") }}</span>
         </button>
         <div id="paste" hidden>
-          <label for="html" class="field-label">Your page’s HTML, up to {{ paste_limit // 1000 }} KB</label>
+          <label for="html" class="field-label">{{ t("Your page’s HTML, up to {n} KB", n=paste_limit // 1000) }}</label>
           <textarea id="html" rows="9" spellcheck="false" autocomplete="off" data-limit="{{ paste_limit }}" aria-describedby="html-help alert"></textarea>
-          <p id="html-help" class="quiet">Open your page, press Ctrl+U to see its code, then copy all of it. Styles and pictures load only from full links that start with https://. We don’t save a recording, but other visitors can watch while the test runs, and the screen reader test sends what it hears to Google Gemini, so leave out anything private.</p>
+          <p id="html-help" class="quiet">{{ t("Open your page, press Ctrl+U to see its code, then copy all of it. Styles and pictures load only from full links that start with https://. Nothing is saved unless you tick “Save this test”. The screen reader test sends what it hears to Google Gemini, so leave out anything private.") }}</p>
         </div>
       </section>
 
       <section aria-labelledby="persona-title">
-        <h2 id="persona-title"><span class="number">Step 2</span> Choose who is visiting</h2>
+        <h2 id="persona-title"><span class="number">{{ t("Step 2") }}</span> {{ t("Choose who is visiting") }}</h2>
         <fieldset id="personas">
-          <legend>Test the page for someone who uses</legend>
+          <legend>{{ t("Test the page for someone who uses") }}</legend>
           <div class="option">
             <input type="radio" name="persona" id="persona-screen-reader" value="screen-reader" checked>
-            <label for="persona-screen-reader"><strong>A screen reader</strong>
-              <span>An AI uses the page the way a blind person does.</span></label>
+            <label for="persona-screen-reader"><strong>{{ t("A screen reader") }}</strong>
+              <span>{{ t("An AI uses the page the way a blind person does.") }}</span></label>
           </div>
           <div class="option">
             <input type="radio" name="persona" id="persona-keyboard" value="keyboard">
-            <label for="persona-keyboard"><strong>Only a keyboard</strong>
-              <span>Code presses Tab through the page. No AI.</span></label>
+            <label for="persona-keyboard"><strong>{{ t("Only a keyboard") }}</strong>
+              <span>{{ t("Code presses Tab through the page. No AI.") }}</span></label>
           </div>
           <div class="option">
             <input type="radio" name="persona" id="persona-low-vision" value="low-vision">
-            <label for="persona-low-vision"><strong>Zoomed-in text, for low vision</strong>
-              <span>Code checks contrast, zoom and small screens. No AI.</span></label>
+            <label for="persona-low-vision"><strong>{{ t("Zoomed-in text, for low vision") }}</strong>
+              <span>{{ t("Code checks contrast, zoom and small screens. No AI.") }}</span></label>
           </div>
         </fieldset>
         <fieldset id="example-tasks" hidden>
-          <legend>What should the AI try to do?</legend>
+          <legend>{{ t("What should the AI try to do?") }}</legend>
           <div class="option">
             <input type="radio" name="example-task" id="task-blankets" checked>
-            <label for="task-blankets">Request 2 blankets</label>
+            <label for="task-blankets">{{ t("Request 2 blankets") }}</label>
           </div>
-          <p class="quiet">For Asha, delivered to the Sector 12 bus stop.</p>
+          <p class="quiet">{{ t("For Asha, delivered to the Sector 12 bus stop.") }}</p>
         </fieldset>
         <fieldset id="site-tasks">
-          <legend>What should the AI try to do?</legend>
+          <legend>{{ t("What should the AI try to do?") }}</legend>
           {% for task in tasks %}
           <div class="option">
             <input type="radio" name="task" id="task-{{ loop.index }}" value="{{ task }}" {{ "checked" if loop.first }}>
-            <label for="task-{{ loop.index }}">{{ task }}</label>
+            <label for="task-{{ loop.index }}">{{ t(task) }}</label>
           </div>
           {% endfor %}
           <div class="option">
             <input type="radio" name="task" id="task-own" value="">
-            <label for="task-own">Something else</label>
+            <label for="task-own">{{ t("Something else") }}</label>
           </div>
-          <label for="own-task" class="field-label">Type your own task</label>
+          <label for="own-task" class="field-label">{{ t("Type your own task") }}</label>
           <input type="text" id="own-task" maxlength="200" autocomplete="off" aria-describedby="alert">
         </fieldset>
       </section>
     </div>
+    <div class="save">
+      <input type="checkbox" id="save" aria-describedby="save-help">
+      <div>
+        <label for="save">{{ t("Save this test") }}</label>
+        <p id="save-help" class="quiet">{{ t("You get a link to replay and share it. Anyone with the link can see it, and it is deleted after {n} days.", n=keep_days) }}</p>
+        <p id="save-warning" class="warning" role="status"></p>
+      </div>
+    </div>
+    <p id="busy" class="busy" role="status"></p>
     <div class="go">
-      <button type="submit" class="primary">Start the test</button>
+      <button type="submit" class="primary">{{ t("Start the test") }}</button>
       <p id="alert" role="alert"></p>
     </div>
   </form>
 
   <section class="card watch" aria-labelledby="watch-title">
     <div>
-      <h2 id="watch-title">Watch a recorded test</h2>
-      <p id="watch-note" {{ "hidden" if not any_recorded }}>See a finished test played back, for any of the three visitors. No AI is running.</p>
-      <p id="watch-none" {{ "hidden" if any_recorded }}>No recordings yet. Finish a test of either example and it will appear here.</p>
+      <h2 id="watch-title">{{ t("Watch a recorded test") }}</h2>
+      <p>{{ t("See a finished test played back, for any of the three visitors. No AI is running.") if any_recorded else t("No recorded tests have been chosen yet.") }}</p>
     </div>
     <div class="watch-list">
-      {% for who, sites in recorded.items() %}
-      <div class="watch-row" id="watch-row-{{ who }}" {{ "hidden" if not (sites.broken or sites.fixed) }}>
-        <span class="watch-who" id="watch-who-{{ who }}">{{ labels[who] }}</span>
-        {% for site, word in [("broken", "Broken"), ("fixed", "Fixed")] %}
+      {% for who, sites in recorded.items() if sites.broken or sites.fixed %}
+      <div class="watch-row">
+        <span class="watch-who" id="watch-who-{{ who }}">{{ t(labels[who]) }}</span>
+        {% for site, word in [("broken", "Broken example"), ("fixed", "Fixed example")] if sites[site] %}
         <button type="button" id="watch-{{ who }}-{{ site }}" class="secondary" aria-labelledby="watch-who-{{ who }} watch-{{ who }}-{{ site }}"
-                data-persona="{{ who }}" data-site="{{ site }}" {{ "hidden" if not sites[site] }}>{{ word }} example</button>
+                data-persona="{{ who }}" data-site="{{ site }}">{{ t(word) }}</button>
         {% endfor %}
       </div>
       {% endfor %}
     </div>
   </section>
 
-  <p id="status" class="for-screen-readers" role="status"></p>
-  <p id="step-news" class="for-screen-readers" aria-live="polite"></p>
+{% include "_player.html" %}
+{% endblock %}
 
-  <section id="run" aria-labelledby="run-title" hidden>
-    <div class="run-head">
-      <div>
-        <p class="badge">Recorded test</p>
-        <h2 id="run-title" tabindex="-1"></h2>
-        <p id="run-task"></p>
-      </div>
-      <button type="button" id="stop" class="secondary" hidden>Stop test</button>
-      <div id="playback" hidden>
-        <button type="button" id="pause" class="secondary">Pause</button>
-        <button type="button" id="skip" class="secondary">Skip to results</button>
-      </div>
-    </div>
-    <div class="split">
-      <section class="card" aria-labelledby="see-title">
-        <h3 id="see-title">What you see</h3>
-        <div class="screen">
-          <img id="screen" alt="" hidden>
-          <div id="outline" class="outline" hidden></div>
-          <p id="screen-wait"></p>
-        </div>
-        <p id="outline-note" class="quiet">The pink outline shows where the keyboard is.</p>
-      </section>
-      <section class="card hears" aria-labelledby="hear-title">
-        <div class="card-head">
-          <h3 id="hear-title">What a blind visitor hears</h3>
-          <button type="button" id="listen" class="secondary">Listen</button>
-        </div>
-        <div id="log" class="log" role="log" aria-live="off" tabindex="0" aria-labelledby="hear-title">
-          <ol id="steps"></ol>
-        </div>
-        <p id="counter" class="quiet" data-max="{{ max_steps }}"></p>
-      </section>
-    </div>
-  </section>
-
-  <section id="results" aria-labelledby="verdict" hidden>
-    <div id="verdict-card" class="card verdict">
-      <div>
-        <p class="badge">Recorded test</p>
-        <h2 id="verdict"></h2>
-        <p id="story"></p>
-        <p id="checked-by" class="quiet"></p>
-        <button type="button" id="ask-open" class="primary ask-open" aria-haspopup="dialog" hidden>Ask about this report</button>
-      </div>
-      <figure id="key-figure">
-        <div class="screen">
-          <img id="key-screen" alt="">
-          <div id="key-outline" class="outline" hidden></div>
-        </div>
-        <figcaption id="key-caption"></figcaption>
-      </figure>
-    </div>
-    <div id="problems">
-      <h2 id="problems-title"></h2>
-      <p id="problems-note" class="quiet"></p>
-      <ul id="problem-list"></ul>
-    </div>
-  </section>
-
-  <button type="button" id="ask-pinned" class="primary ask-pinned" aria-haspopup="dialog" hidden>Ask<span class="for-screen-readers"> about this report</span></button>
-
-  <dialog id="ask" class="ask" aria-labelledby="ask-title" aria-describedby="ask-intro">
-    <div class="ask-head">
-      <h2 id="ask-title">Ask about this report</h2>
-      <button type="button" id="ask-close" class="secondary">Close</button>
-    </div>
-    <p id="ask-intro" class="quiet">An AI answers using only this report, in plain words. It can be wrong, so check anything important.</p>
-    <div id="quick" class="quick" role="group" aria-label="Quick questions"></div>
-    <div id="chat-log" class="chat-log" role="group" aria-label="Your questions and the answers" tabindex="0">
-      <ol id="chat" class="chat"></ol>
-    </div>
-    <form id="ask-form" novalidate>
-      <label for="question" class="field-label">Your question</label>
-      <div class="ask-row">
-        <input type="text" id="question" maxlength="300" autocomplete="off" aria-describedby="ask-left ask-alert">
-        <button type="submit" id="ask-send" class="primary">Ask</button>
-      </div>
-      <p id="ask-left" class="quiet"></p>
-      <p id="ask-alert" role="alert"></p>
-    </form>
-    <p id="ask-news" class="for-screen-readers" aria-live="polite"></p>
-  </dialog>
-</main>
-
+{% block after %}
 <section class="how" aria-labelledby="how-title">
   <div class="wrap">
-    <h2 id="how-title">How it works</h2>
+    <h2 id="how-title">{{ t("How it works") }}</h2>
     <ol>
-      <li><h3>Screen reader</h3><p>The AI can’t see the page. It can only type and press keys such as Tab and Enter, and after each one it is told what a screen reader would say. You watch it try to finish the task.</p></li>
-      <li><h3>Keyboard only</h3><p>Code presses Tab through the page, takes a picture at every step, and checks that everything clickable can be reached, can be seen, never traps the keyboard and comes in a sensible order.</p></li>
-      <li><h3>Low vision</h3><p>Code views the page at 200% zoom and 320 pixels wide, and checks that text is dark enough to read, nothing scrolls sideways, and no words are cut off or overlapping.</p></li>
+      <li><h3>{{ t("Screen reader") }}</h3><p>{{ t("The AI can’t see the page. It can only type and press keys such as Tab and Enter, and after each one it is told what a screen reader would say. You watch it try to finish the task.") }}</p></li>
+      <li><h3>{{ t("Keyboard only") }}</h3><p>{{ t("Code presses Tab through the page, takes a picture at every step, and checks that everything clickable can be reached, can be seen, never traps the keyboard and comes in a sensible order.") }}</p></li>
+      <li><h3>{{ t("Low vision") }}</h3><p>{{ t("Code views the page at 200% zoom and 320 pixels wide, and checks that text is dark enough to read, nothing scrolls sideways, and no words are cut off or overlapping.") }}</p></li>
     </ol>
-    <p>For every visitor, a separate code check, with no AI guessing, lists the problems and shows how to repair them.</p>
-    <p>On real websites and pasted pages, Open Door never sends a form. It’s a quick first check, and testing with blind people is still the best way to be sure.</p>
+    <p>{{ t("For every visitor, a separate code check, with no AI guessing, lists the problems and shows how to repair them.") }}</p>
+    <p>{{ t("On real websites and pasted pages, Open Door never sends a form. It’s a quick first check, and testing with blind people is still the best way to be sure.") }}</p>
   </div>
 </section>
 
-<footer class="wrap quiet">Built with Strands Agents (an AWS open-source project) and hosted on Amazon EC2. Uses Google Gemini, Playwright and Flask. The blanket charity is made up.</footer>
+{% endblock %}
+
+{% block scripts %}
+<script id="words" type="application/json">{{ words|tojson }}</script>
 <script src="{{ url_for('static', filename='app.js') }}"></script>
-</body>
-</html>
+<script src="{{ url_for('static', filename='start.js') }}"></script>
+{% endblock %}

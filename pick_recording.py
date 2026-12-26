@@ -1,4 +1,7 @@
-"""Choose which recorded tests visitors see.
+"""Choose which recorded tests visitors see under "Watch a recorded test".
+
+Nothing is shown until you choose it here. To record a new one, test one of our examples
+with "Save this test" ticked. Your choice is a copy, so it stays when the saved test expires.
 
 Run:  python3 pick_recording.py
 """
@@ -15,22 +18,25 @@ LABELS = {"screen-reader": "screen reader", "keyboard": "keyboard only", "low-vi
 def load_recordings():
     """Finished tests of our two examples, for every visitor, newest first."""
     found = []
-    for folder in sorted(RECORDINGS.glob("[0-9]*-*"), reverse=True):
+    folders = [*RECORDINGS.glob("[0-9]*-*"), *(RECORDINGS / "saved").glob("[!.]*")]
+    for folder in folders:
         try:
             test = json.loads((folder / "test.json").read_text(encoding="utf-8"))
             if test["site"] not in ("broken", "fixed"):
                 continue
-            date = datetime.strptime(folder.name[:15], "%Y%m%d-%H%M%S")
+            # Older recordings have the time in their name; saved tests have a random name.
+            date = (datetime.fromtimestamp((folder / "test.json").stat().st_mtime) if folder.parent.name == "saved"
+                    else datetime.strptime(folder.name[:15], "%Y%m%d-%H%M%S"))
             report, persona = test["report"], test.get("persona", "screen-reader")
             if persona == "screen-reader":
                 result = "finished" if report["done"] else "could not finish" + LIMITS.get(report["ended"], "")
             else:
                 result = "no problems" if report["done"] else "problems found"
-            found.append((folder, test["site"], persona, f"{date:%d %b %Y, %H:%M}",
-                          f"{result} ({len(test['steps'])} steps)"))
+            found.append((date, (folder, test["site"], persona, f"{date:%d %b %Y, %H:%M}",
+                                 f"{result} ({len(test['steps'])} steps)")))
         except (OSError, ValueError, KeyError, TypeError):
             print(f"Skipped {folder.name}: it is incomplete or cannot be read.")
-    return found
+    return [entry for _, entry in sorted(found, key=lambda item: item[0], reverse=True)]
 
 
 def copy_to_example(folder, site, persona):
@@ -39,7 +45,7 @@ def copy_to_example(folder, site, persona):
     # Copy first, so a failed copy leaves the old choice in place.
     if new.exists():
         shutil.rmtree(new)
-    shutil.copytree(folder, new)
+    shutil.copytree(folder, new, ignore=shutil.ignore_patterns("owner.json", "video-*"))
     if target.exists():
         shutil.rmtree(target)
     new.rename(target)

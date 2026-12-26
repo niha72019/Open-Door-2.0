@@ -2,35 +2,26 @@ const $ = id => document.getElementById(id);
 const speech = window.speechSynthesis;
 const CODE_LIMIT = 8;
 
+const WORDS = JSON.parse($("words").textContent);
+const LANG = document.documentElement.lang;
+
+// The text in the chosen language, with its {gaps} filled in.
+function t(text, values = {}) {
+  return (WORDS[text] || text).replace(/\{(\w+)\}/g, (gap, name) => name in values ? values[name] : gap);
+}
+
+// Every request says which language to answer in, so two tabs can differ.
+const api = path => `${path}${path.includes("?") ? "&" : "?"}lang=${LANG}`;
+
 // The words that change with who the page is tested for.
 const PERSONAS = {
-  "screen-reader": {
-    label: "Screen reader",
-    log: "What a blind visitor hears",
-    outline: "The pink outline shows where the keyboard is.",
-  },
-  "keyboard": {
-    label: "Keyboard only",
-    log: "Where the keyboard goes",
-    outline: "The pink outline shows where the keyboard is.",
-    verdict: ["A keyboard-only visitor could use this page", "A keyboard-only visitor would run into problems on this page"],
-    none: "Everything clickable could be reached with Tab, each item showed where the keyboard was, " +
-      "nothing trapped the keyboard, and the order followed the page.",
-  },
-  "low-vision": {
-    label: "Low vision",
-    log: "What Open Door is checking",
-    outline: "The pink outline shows the problem described in the step.",
-    verdict: ["A visitor with low vision could read this page", "A visitor with low vision would struggle to read this page"],
-    none: "All the text we could measure was dark enough, nothing made the page scroll sideways, " +
-      "and no text was cut off or overlapping.",
-  },
+  "screen-reader": {log: "What a blind visitor hears", outline: "The pink outline shows where the keyboard is."},
+  "keyboard": {log: "Where the keyboard goes", outline: "The pink outline shows where the keyboard is."},
+  "low-vision": {log: "What Open Door is checking", outline: "The pink outline shows the problem described in the step."},
 };
-const personaOf = test => PERSONAS[test.persona] ? test.persona : "screen-reader";
 
 let steps = [];
 let testRunning = false;
-let watching = false;
 
 function make(tag, className, text) {
   const el = document.createElement(tag);
@@ -44,52 +35,14 @@ function bringIntoView(el) {
   el.scrollIntoView({behavior: still ? "auto" : "smooth", block: "start"});
 }
 
-// ---- Choosing a website and a task ----
-
-let site = "link";
-let persona = "screen-reader";
-
-// Only the AI needs a task. The other visitors are checked in the same way on every page.
-function showTasks() {
-  const ai = persona === "screen-reader";
-  const example = site === "broken" || site === "fixed";
-  $("example-tasks").hidden = !ai || !example;
-  $("site-tasks").hidden = !ai || example;
-}
-
-function chooseSite(choice) {
-  site = choice;
-  $("try-broken").setAttribute("aria-pressed", choice === "broken");
-  $("try-fixed").setAttribute("aria-pressed", choice === "fixed");
-  $("try-paste").setAttribute("aria-expanded", choice === "paste");
-  $("paste").hidden = choice !== "paste";
-  showTasks();
-  if (choice !== "link") $("link").value = "";
-  showAlert("");
-}
-
-for (const option of document.querySelectorAll("[name=persona]")) {
-  option.onchange = () => {
-    persona = option.value;
-    showTasks();
-  };
-}
-persona = document.querySelector("[name=persona]:checked").value;  // kept by the browser on reload
-showTasks();
-
 function showAlert(message, field) {
+  if (!$("alert")) return;  // a saved report has no form
   $("alert").textContent = message;
   for (const id of ["link", "html", "own-task"]) $(id).removeAttribute("aria-invalid");
   if (!field) return;
   $(field).setAttribute("aria-invalid", "true");
   $(field).focus();
 }
-
-$("try-broken").onclick = () => chooseSite("broken");
-$("try-fixed").onclick = () => chooseSite("fixed");
-$("try-paste").onclick = () => chooseSite(site === "paste" ? "link" : "paste");
-$("link").oninput = () => { if (site !== "link") chooseSite("link"); };
-$("own-task").oninput = () => { $("task-own").checked = true; };
 
 // ---- Listen button ----
 
@@ -101,7 +54,7 @@ function stopListening() {
   listening = false;
   utterance = null;
   speech?.cancel();
-  $("listen").textContent = "Listen";
+  $("listen").textContent = t("Listen");
   document.querySelector(".speaking")?.classList.remove("speaking");
 }
 
@@ -112,8 +65,12 @@ function speakNext() {
     return;
   }
   const row = $("steps").children[nextLine];
-  const current = new SpeechSynthesisUtterance(steps[nextLine].heard.replaceAll("NO NAME", "no name"));
-  current.lang = "en";
+  const {spoken, spoken_en} = steps[nextLine];
+  // A computer without a Hindi voice would stay silent, so it reads the English instead.
+  const hindi = LANG === "hi" && speech.getVoices().find(voice => voice.lang.startsWith("hi"));
+  const current = new SpeechSynthesisUtterance(hindi ? spoken : spoken_en.replaceAll("NO NAME", "no name"));
+  current.lang = hindi ? hindi.lang : "en";
+  if (hindi) current.voice = hindi;
   utterance = current;
   nextLine += 1;
   row.classList.add("speaking");
@@ -128,12 +85,13 @@ function speakNext() {
 }
 
 $("listen").hidden = !speech;
+speech?.getVoices();  // the first call only starts loading them
 $("listen").onclick = () => {
   if (listening) return stopListening();
   speech.cancel();
   listening = true;
   nextLine = 0;
-  $("listen").textContent = "Stop listening";
+  $("listen").textContent = t("Stop listening");
   speakNext();
 };
 
@@ -149,7 +107,7 @@ let paused = false;
 
 function setPaused(value) {
   paused = value;
-  $("pause").textContent = paused ? "Play" : "Pause";
+  $("pause").textContent = t(paused ? "Play" : "Pause");
 }
 
 // Load a picture fully before it replaces the old one, so the view never flickers.
@@ -166,7 +124,7 @@ async function preload(src) {
 
 function swapPicture(image, outline, src, step, number) {
   image.src = src;
-  image.alt = step.alt || `The page after step ${number}`;
+  image.alt = step.alt;
   image.hidden = false;
   outline.hidden = !step.box;
   if (step.box) for (const side of ["left", "top", "width", "height"]) outline.style[side] = `${step.box[side] * 100}%`;
@@ -201,7 +159,7 @@ function tellSteps() {
     if (last < first) return;
     news.told = last;
     const latest = $("steps").children[last - 1].textContent;
-    $("step-news").textContent = first === last ? latest : `Steps ${first} to ${last}. ${latest}`;
+    $("step-news").textContent = first === last ? latest : t("Steps {n} to {m}. {latest}", {n: first, m: last, latest});
   }, Math.max(0, news.last + NEWS_GAP - Date.now()));
 }
 
@@ -211,11 +169,10 @@ function quietNews() {
 }
 
 function showCounter(me) {
-  // Recordings were all made with the AI, before tests had their own limit.
-  const limit = "limit" in me.test ? me.test.limit : Number($("counter").dataset.max);
-  const total = me.total || (limit && `up to ${limit}`);
-  $("counter").textContent = !steps.length ? "Waiting for the first step…"
-    : total ? `Step ${steps.length} of ${total}` : `Step ${steps.length}`;
+  const {limit} = me.test, n = steps.length;
+  $("counter").textContent = !n ? t("Waiting for the first step…")
+    : me.total ? t("Step {n} of {m}", {n, m: me.total})
+    : limit ? t("Step {n} of up to {m}", {n, m: limit}) : t("Step {n}", {n});
 }
 
 // Adds steps to the log, and shows the picture of the last one that has one.
@@ -230,8 +187,7 @@ async function showSteps(me, list) {
   for (const step of list) {
     steps.push(step);
     row = make("li", step.problem ? "problem" : "");
-    const said = step.heard === undefined ? ` ${step.text}` : ` ${step.action}, heard “${step.heard}”`;
-    row.append(make("b", "", `Step ${steps.length}:`), said);
+    row.append(make("b", "", t("Step {n}:", {n: steps.length})), ` ${step.line}`);
     $("steps").append(row);
   }
   if (ready) {
@@ -246,7 +202,7 @@ async function showSteps(me, list) {
 
 // How long a step stays on screen: as in a recording, longer for longer text.
 function holdTime(me, step) {
-  const time = 900 + 22 * (step.heard ?? step.text).length;
+  const time = 900 + 22 * (step.spoken_en ?? step.line).length;
   if (!me.live) return time;
   if (me.final) return Math.min(time, 300);  // the test is over, so play out the rest quickly
   // A short queue keeps the usual pace. Past that, catch up gradually: the more
@@ -255,11 +211,12 @@ function holdTime(me, step) {
   return Math.max(400, time / (1 + behind / 4));
 }
 
-function start(test, live) {
-  const me = {test, live, queue: [], received: 0, final: null, skipping: false, total: null};
+// still: show a finished test at once, without playing it or moving the page
+function start(test, live, still = false) {
+  const me = {test, live, still, queue: [], received: 0, final: null, skipping: still, total: null};
   player = me;
   setPaused(false);
-  reset(test);
+  reset(test, still);
   quietNews();
   showCounter(me);
   play(me);
@@ -268,7 +225,7 @@ function start(test, live) {
 
 async function play(me) {
   testRunning = true;
-  if (!me.live) await wait(1200);
+  if (!me.live && !me.still) await wait(1200);
   const hurry = () => me.live && me.final;
   while (player === me) {
     if (me.skipping) {
@@ -290,49 +247,50 @@ async function play(me) {
   if (player !== me) return;
   testRunning = false;
   quietNews();
-  await showEnd(me.final);
+  await showEnd(me.final, me.still);
   speakNext();
 }
 
-function reset(test) {
+function reset(test, still) {
   stopListening();
   steps = [];
   $("steps").replaceChildren();
   $("problem-list").replaceChildren();
   const recorded = Boolean(test.recorded_on);
   document.body.classList.toggle("replay", recorded);
-  $("playback").hidden = false;  // Skip works for live tests too
+  document.body.classList.remove("showing-results");
+  $("again").hidden = true;
+  $("playback").hidden = still;  // Skip works for live tests too
   $("pause").hidden = !recorded;
-  const who = personaOf(test);
-  for (const badge of document.querySelectorAll(".badge")) badge.textContent = `Recorded test: ${PERSONAS[who].label}`;
-  $("hear-title").textContent = PERSONAS[who].log;
-  $("outline-note").textContent = PERSONAS[who].outline;
-  $("listen").hidden = !speech || who !== "screen-reader";
-  $("run-title").textContent = recorded ? test.title : `Testing: ${test.title}`;
-  $("run-task").textContent = `${who === "screen-reader" ? "Task" : "Check"}: ${test.task}` +
-    (recorded ? `. Recorded on ${test.recorded_on}, and no AI is running now.` : "");
+  const words = PERSONAS[test.persona];
+  for (const badge of document.querySelectorAll(".badge")) badge.textContent = t("Recorded test: {who}", {who: test.who});
+  $("hear-title").textContent = t(words.log);
+  $("outline-note").textContent = t(words.outline);
+  $("listen").hidden = !speech || test.persona !== "screen-reader";
+  $("run-title").textContent = recorded ? test.title : t("Testing: {title}", {title: test.title});
+  $("run-task").textContent = t(test.persona === "screen-reader" ? "Task: {task}" : "Check: {task}", {task: test.task}) +
+    (recorded ? `. ${t("Recorded on {date}, and no AI is running now.", {date: test.recorded_on})}` : "");
   $("screen").hidden = $("outline").hidden = true;
   $("screen-wait").hidden = false;
-  $("screen-wait").textContent = "Opening the website…";
+  $("screen-wait").textContent = t("Opening the website…");
   $("results").hidden = true;
   const askHadFocus = $("ask").contains(document.activeElement) || document.activeElement === $("ask-pinned");
   setupAsk(null);
   $("run").hidden = false;
   if (askHadFocus) $("run-title").focus({preventScroll: true});
-  const mine = !recorded && test.running && Boolean(stopKey(test));
-  $("stop").hidden = !mine;
-  $("stop").textContent = "Stop test";
+  $("stop").hidden = !test.running;  // only whoever started a test ever sees it running
+  $("stop").textContent = t("Stop test");
   $("stop").removeAttribute("aria-disabled");
-  $("status").textContent = `${recorded ? `Recorded ${PERSONAS[who].label.toLowerCase()} test` : "Test"} started. ` +
-    `${$("run-title").textContent}` +
-    (mine ? ". To end it early, use the Stop test button." : "");
+  if (still) return;
+  $("status").textContent = [t(recorded ? "Recorded test started." : "Test started."), $("run-title").textContent,
+    test.running ? t("To end it early, use the Stop test button.") : ""].join(" ");
   bringIntoView($("run"));
 }
 
 // ---- Results ----
 
 function shorten(text) {
-  return text.length > 900 ? text.slice(0, 900) + " … (shortened)" : text;
+  return text.length > 900 ? `${text.slice(0, 900)} … ${t("(shortened)")}` : text;
 }
 
 function codeBox(className, text, other) {
@@ -344,6 +302,8 @@ function codeBox(className, text, other) {
   const changed = text.slice(start, text.length - end);
   const box = make("pre", className);
   const code = make("code");
+  box.lang = "en";
+  box.translate = false;
   code.append(text.slice(0, start), changed ? make("mark", "", changed) : "", text.slice(text.length - end));
   box.append(code);
   return box;
@@ -351,29 +311,29 @@ function codeBox(className, text, other) {
 
 function codeSection(group) {
   const section = make("div", "code");
-  const button = make("button", "secondary", "Show code");
+  const button = make("button", "secondary", t("Show code"));
   const panel = make("div");
   button.type = "button";
   panel.id = `code-${group.kind}`;
   panel.hidden = true;
   button.setAttribute("aria-controls", panel.id);
   button.setAttribute("aria-expanded", "false");
-  button.setAttribute("aria-label", `Show code: ${group.title}`);
+  button.setAttribute("aria-label", `${t("Show code")}: ${group.title}`);
   button.onclick = () => {
     panel.hidden = !panel.hidden;
-    button.textContent = panel.hidden ? "Show code" : "Hide code";
+    button.textContent = t(panel.hidden ? "Show code" : "Hide code");
     button.setAttribute("aria-label", `${button.textContent}: ${group.title}`);
     button.setAttribute("aria-expanded", String(!panel.hidden));
   };
-  panel.append(make("h4", "", "Before"), make("h4", "", "After"));
+  panel.append(make("h4", "", t("Before")), make("h4", "", t("After")));
   for (const {html, fixed_html} of group.items.slice(0, CODE_LIMIT)) {
     const before = shorten(html), after = shorten(fixed_html);
     panel.append(codeBox("before", before, after), codeBox("after", after, before));
   }
   const more = group.items.length - CODE_LIMIT;
-  if (more > 0) panel.append(make("p", "quiet", `And ${more} more like these.`));
+  if (more > 0) panel.append(make("p", "quiet", t("And {n} more like these.", {n: more})));
   if (group.kind.endsWith("-name"))
-    panel.append(make("p", "quiet", "Names are suggested from the page’s code, so check that each one is right."));
+    panel.append(make("p", "quiet", t("Names are suggested from the page’s code, so check that each one is right.")));
   section.append(button, panel);
   return section;
 }
@@ -383,6 +343,8 @@ function advice(title, text, code) {
   part.append(make("h4", "", title), make("p", "", text));
   if (code) {
     const box = make("pre", "after");
+    box.lang = "en";
+    box.translate = false;
     box.append(make("code", "", code));
     part.append(box);
   }
@@ -393,28 +355,19 @@ function whereFound(group) {
   const part = make("div", "where");
   const list = make("ul");
   for (const item of group.items.slice(0, CODE_LIMIT)) list.append(make("li", "", item.problem));
-  part.append(make("h4", "", "Where we found it"), list);
+  part.append(make("h4", "", t("Where we found it")), list);
   const more = group.items.length - CODE_LIMIT;
-  if (more > 0) part.append(make("p", "quiet", `And ${more} more like these.`));
+  if (more > 0) part.append(make("p", "quiet", t("And {n} more like these.", {n: more})));
   return part;
 }
 
-function showProblems(groups, isWebsite, who) {
-  const where = isWebsite ? "on the first page" : "on this page";
-  if (!groups) {
-    $("problems-title").textContent = "We couldn’t check this page’s code";
-    $("problems-note").textContent = "The page took too long to check, so there is no problem list this time.";
-    return;
-  }
-  $("problems-title").textContent = groups.length ? "What to fix" : "No problems found by the code check";
-  const none = PERSONAS[who].none ||
-    `We found no unnamed buttons, links or text boxes ${where}, and nothing that needs a mouse.`;
-  $("problems-note").textContent = groups.length
-    ? `Found ${where} by code, not by the AI.` : `${none} Other kinds of problems are still possible.`;
+function showProblems({groups, problems_title, problems_note}, who) {
+  $("problems-title").textContent = problems_title;
+  $("problems-note").textContent = problems_note;
   for (const group of groups) {
     const item = make("li", "card");
     const parts = make("div", "advice");
-    parts.append(advice("Why this matters", group.why), advice("How to fix it", group.how, group.fix_code));
+    parts.append(advice(t("Why this matters"), group.why), advice(t("How to fix it"), group.how, group.fix_code));
     item.append(make("h3", "", group.title), parts);
     if (who !== "screen-reader") item.append(whereFound(group));
     const coded = group.items.filter(found => found.html && found.fixed_html);
@@ -424,67 +377,164 @@ function showProblems(groups, isWebsite, who) {
 }
 
 function showStopped(test) {
-  const count = `${steps.length} step${steps.length === 1 ? "" : "s"}`;
-  $("run-title").textContent = "Test stopped";
-  $("run-task").textContent = `${test.title}. Task: ${test.task}`;
-  $("screen-wait").textContent = "The test was stopped before the first step.";
-  $("counter").textContent = `Stopped after ${count}`;
-  $("status").textContent = `Test stopped after ${count}.`;
+  const stopped = t("Stopped after {n} steps", {n: steps.length});
+  $("run-title").textContent = t("Test stopped");
+  $("run-task").textContent = `${test.title}. ${t("Task: {task}", {task: test.task})}`;
+  $("screen-wait").textContent = t("The test was stopped before the first step.");
+  $("counter").textContent = stopped;
+  $("status").textContent = stopped;
   bringIntoView($("run"));
 }
 
-async function showEnd(test) {
+async function showEnd(test, still) {
   const me = player;
   // Hiding the buttons would drop the keyboard back to the top of the page.
   if ([$("stop"), $("skip"), $("pause")].includes(document.activeElement)) $("run-title").focus({preventScroll: true});
   $("stop").hidden = $("playback").hidden = true;
   if (test.stopped) return showStopped(test);
   if (test.error) {
-    $("screen-wait").textContent = "The test stopped.";
+    $("screen-wait").textContent = t("The test stopped.");
     $("run").hidden = !steps.length;
     showAlert(test.error);
     bringIntoView($("start"));
     return;
   }
   showAlert("");
-  const {done, ended, story, key_step, key_step_is_alert, groups, checked_by, note} = test.report;
-  const who = personaOf(test);
-  const result = `blind visitor ${done ? "could" : "could not"} finish this task`;
-  let verdict = test.real_site ? `The AI reports that a ${result}` : `A ${result}`;
-  if (who !== "screen-reader") verdict = PERSONAS[who].verdict[done ? 0 : 1];
-  const limits = {steps: "our step limit", time: "our 3-minute limit"};
-  const limit = !done && !checked_by && limits[ended]
-    ? `It stopped at ${limits[ended]}, so more time might have helped. ` : "";
-  const source = checked_by || (test.real_site
-    ? `${test.site === "paste" ? "On your own page" : "On a real website"} we can’t confirm the result with code, so treat it as the AI’s opinion.`
-    : "Confirmed by code: we checked whether the example page received the request.");
-  $("verdict").textContent = verdict;
-  $("verdict-card").classList.toggle("done", done);
-  $("story").textContent = story;
-  $("checked-by").textContent = limit + source + (note ? ` ${note}` : "");
-  $("counter").textContent = `${steps.length} steps in total`;
-  const pictured = steps.length > 0 && await showPicture($("key-screen"), $("key-outline"), test.pictures, key_step);
+  const {report} = test;
+  $("verdict").textContent = report.verdict;
+  $("verdict-card").classList.toggle("done", report.done);
+  $("story").textContent = report.story;
+  $("checked-by").textContent = report.source;
+  $("counter").textContent = t("{n} steps in total", {n: steps.length});
+  const pictured = steps.length > 0 && await showPicture($("key-screen"), $("key-outline"), test.pictures, report.key_step);
   if (player !== me) return;
   $("key-figure").hidden = !pictured;
-  if (pictured && who === "screen-reader") {
-    const label = done ? "Where it finished" : key_step_is_alert ? "Where it got stuck" : "Where it stopped";
-    $("key-caption").textContent = `${label}, step ${key_step}: heard “${steps[key_step - 1].heard}”`;
-  } else if (pictured && test.report.key_label) {
-    $("key-caption").textContent = `${test.report.key_label}, step ${key_step}`;
-  } else if (pictured) {
-    const label = key_step_is_alert ? "The first problem" : "The last step";
-    $("key-caption").textContent = `${label}, step ${key_step}: ${steps[key_step - 1].text}`;
-  }
-  showProblems(groups, test.real_site && test.site !== "paste", who);
+  $("key-caption").textContent = report.caption;
+  showProblems(report, test.persona);
+  $("print-about").textContent = [`${t("Website")}: ${test.title}`, `${t("Visitor")}: ${test.who}`, test.task,
+    `${t("Date")}: ${test.recorded_on || new Date().toLocaleDateString(`${LANG}-IN`, {dateStyle: "long"})}`].join(" · ");
   $("results").hidden = false;
-  $("status").textContent = `${test.recorded_on ? "Recorded test" : "Test"} finished. ${verdict}. The results are below.`;
-  $("playback").hidden = true;
-  if (test.recorded && !test.real_site) {
-    $(`watch-${who}-${test.site}`).hidden = $(`watch-row-${who}`).hidden = $("watch-note").hidden = false;
-    $("watch-none").hidden = true;
-  }
+  $("again").hidden = false;
+  document.body.classList.add("showing-results");
+  showSaved(test);
   setupAsk(test.report_key);
+  if (still) return;
+  $("status").textContent = t("Test finished. {verdict}. The results are below.", {verdict: report.verdict});
   bringIntoView($("results"));
+}
+
+// Plays a finished test again from its first step.
+function playAgain(test, still = false) {
+  const me = start(test, false, still);
+  me.total = test.steps.length;
+  me.queue.push(...test.steps);
+  me.final = test;
+}
+
+$("again").onclick = () => {
+  $("run-title").focus({preventScroll: true});
+  playAgain({...player.final, running: false});
+};
+$("pause").onclick = () => setPaused(!paused);
+$("skip").onclick = () => { if (player) player.skipping = true; };
+
+// The browser's own print window can save as PDF. The file is named after the page's title.
+$("pdf").onclick = () => window.print();
+let pageTitle = document.title;
+addEventListener("beforeprint", () => {
+  pageTitle = document.title;
+  if (document.body.classList.contains("showing-results")) document.title = `Open Door - ${$("verdict").textContent}`;
+});
+addEventListener("afterprint", () => { document.title = pageTitle; });
+
+// ---- Saved tests ----
+// The delete key stays in this browser. It is never part of the link.
+
+const DELETE_KEY = "open-door-delete-";
+let savedId = null;
+
+function savedNews(message) {
+  $("saved-news").textContent = message;
+}
+
+function showSaved(test) {
+  savedId = test.saved?.id || null;
+  savedNews(test.save_error || "");
+  $("saved").hidden = !savedId && !test.save_error;
+  $("saved-until").hidden = $("saved-place").hidden = $("saved-actions").hidden = !savedId;
+  if (!savedId) return;
+  if (test.saved.delete_key) localStorage.setItem(DELETE_KEY + savedId, test.saved.delete_key);
+  const address = `${location.origin}/report/${savedId}`;
+  $("saved-link").href = $("saved-link").textContent = LANG === "en" ? address : `${address}?lang=${LANG}`;
+  $("saved-until").textContent = t("Anyone with this link can see the test. It will be deleted on {date}.", {date: test.saved.until});
+  $("get-replay").href = api(`/report/${savedId}/replay.html`);
+  $("delete-saved").hidden = !localStorage.getItem(DELETE_KEY + savedId);
+}
+
+$("copy-link").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("saved-link").href);
+    savedNews(t("Link copied."));
+  } catch {
+    savedNews(t("Couldn’t copy the link. Select it above and copy it yourself."));
+  }
+};
+
+$("get-video").onclick = async () => {
+  if ($("get-video").getAttribute("aria-disabled")) return;
+  const id = savedId, address = api(`/report/${id}/video`);
+  const failed = t("The video couldn’t be made. Please try again in a minute.");
+  let message = failed;
+  $("get-video").setAttribute("aria-disabled", "true");
+  savedNews(t("Making the video. This can take a minute…"));
+  try {
+    let reply = await fetch(address, {method: "POST"});
+    let {state, message: problem} = await reply.json();
+    while (reply.ok && state === "making" && id === savedId) {
+      await wait(1500);
+      reply = await fetch(address);
+      ({state} = await reply.json());
+    }
+    if (state === "ready") {
+      const link = make("a");
+      link.href = api(`/report/${id}/video.mp4`);
+      link.click();
+      message = t("The video is ready and is downloading.");
+    } else if (problem) {
+      message = problem;
+    }
+  } catch {}
+  $("get-video").removeAttribute("aria-disabled");
+  if (id === savedId) savedNews(message);
+};
+
+$("delete-saved").onclick = async () => {
+  if (!confirm(t("Delete this saved test? Its link will stop working for everyone."))) return;
+  const id = savedId;
+  let gone = false, message;
+  try {
+    const reply = await fetch(api(`/report/${id}/delete`), {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({key: localStorage.getItem(DELETE_KEY + id)}),
+    });
+    ({message} = await reply.json());
+    gone = reply.ok || reply.status === 404;
+  } catch {
+    message = t("Open Door is not answering. Check that app.py is still running.");
+  }
+  savedNews(message);
+  if (!gone) return;
+  localStorage.removeItem(DELETE_KEY + id);
+  savedId = null;
+  player.final = {...player.final, saved: null};  // playing it again must not bring the link back
+  $("saved-until").hidden = $("saved-place").hidden = $("saved-actions").hidden = true;
+  $("saved-news").focus();
+};
+
+// Used by the page of a saved test: the results are there at once, and can be played back.
+function showSavedReport(test) {
+  playAgain(test, true);
 }
 
 // ---- Asking about the report ----
@@ -577,8 +627,8 @@ function askAlert(message) {
 // aria-disabled, unlike disabled, keeps the keyboard where it is.
 function showAskState() {
   $("ask-left").textContent = askLeft > 0
-    ? `${askLeft} question${askLeft === 1 ? "" : "s"} left for this report.`
-    : "You’ve used all the questions for this report.";
+    ? t(askLeft === 1 ? "1 question left for this report." : "{n} questions left for this report.", {n: askLeft})
+    : t("You’ve used all the questions for this report.");
   for (const control of [$("ask-send"), ...$("quick").children])
     control.setAttribute("aria-disabled", String(askBusy || askLeft <= 0));
   $("question").readOnly = askLeft <= 0;
@@ -596,7 +646,7 @@ async function setupAsk(key) {
   closeAsk();
   if (!key) return;
   try {
-    const reply = await fetch(`/ask?report=${encodeURIComponent(key)}`);
+    const reply = await fetch(api(`/ask?report=${encodeURIComponent(key)}`));
     const chat = await reply.json();
     if (askKey !== key || !reply.ok) return;
     for (const question of chat.quick) {
@@ -606,8 +656,8 @@ async function setupAsk(key) {
       $("quick").append(button);
     }
     for (const {question, answer} of chat.history) {
-      chatEntry("question", "You asked:", question);
-      chatEntry("answer", "Answer:", answer);
+      chatEntry("question", t("You asked:"), question);
+      chatEntry("answer", t("Answer:"), answer);
     }
     askLeft = chat.left;
     showAskState();
@@ -617,40 +667,40 @@ async function setupAsk(key) {
 
 async function askQuestion(text, typed) {
   if (askBusy) return;
-  if (askLeft <= 0) return askAlert("You’ve used all the questions for this report.");
+  if (askLeft <= 0) return askAlert(t("You’ve used all the questions for this report."));
   const question = text.trim();
   if (!question) {
-    askAlert("Type a question, or choose one of the quick questions.");
+    askAlert(t("Type a question, or choose one of the quick questions."));
     return $("question").focus();
   }
   const key = askKey;
   askAlert("");
   askBusy = true;
   showAskState();
-  const asked = chatEntry("question", "You asked:", question);
-  const waiting = chatEntry("answer waiting", "Answer:", "Thinking…");
+  const asked = chatEntry("question", t("You asked:"), question);
+  const waiting = chatEntry("answer waiting", t("Answer:"), t("Thinking…"));
   showEntry(asked);
-  $("ask-news").textContent = "Asking the AI. The answer will be read out when it arrives.";
+  $("ask-news").textContent = t("Asking the AI. The answer will be read out when it arrives.");
   let reply = null, data;
   try {
-    reply = await fetch("/ask", {
+    reply = await fetch(api("/ask"), {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({report: key, question}),
     });
     data = await reply.json();
   } catch {
-    data = {message: "Open Door is not answering. Check that app.py is still running."};
+    data = {message: t("Open Door is not answering. Check that app.py is still running.")};
   }
   if (askKey !== key) return;
   askBusy = false;
   if ("left" in data) askLeft = data.left;
   if (reply?.ok) {
     waiting.className = "answer";
-    waiting.replaceChildren(make("b", "", "Answer:"), data.answer);
+    waiting.replaceChildren(make("b", "", t("Answer:")), data.answer);
     showEntry(asked);
     if (typed) $("question").value = "";
-    $("ask-news").textContent = `Answer: ${data.answer}`;
+    $("ask-news").textContent = t("Answer: {answer}", {answer: data.answer});
   } else {
     asked.remove();  // it wasn't counted, so it leaves no trace
     waiting.remove();
@@ -664,130 +714,3 @@ $("ask-form").onsubmit = event => {
   event.preventDefault();
   askQuestion($("question").value, true);
 };
-
-// ---- Running a test ----
-
-// Kept for this tab, so the Stop button survives a reload.
-function stopKey(test) {
-  const saved = JSON.parse(sessionStorage.getItem("stop") || "{}");
-  return saved.id === test.id ? saved.key : null;
-}
-
-$("stop").onclick = async () => {
-  if ($("stop").getAttribute("aria-disabled")) return;
-  // aria-disabled, unlike disabled, keeps the keyboard on the button.
-  $("stop").setAttribute("aria-disabled", "true");
-  $("stop").textContent = "Stopping…";
-  $("status").textContent = "Stopping after the current step.";
-  const {key} = JSON.parse(sessionStorage.getItem("stop"));
-  let problem = "Open Door is not answering, so the test was not stopped.";
-  try {
-    const reply = await fetch("/stop", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({stop_key: key}),
-    });
-    if (reply.ok) return;
-    problem = (await reply.json()).message;
-  } catch {}
-  $("stop").removeAttribute("aria-disabled");
-  $("stop").textContent = "Stop test";
-  $("status").textContent = "";
-  showAlert(problem);
-};
-
-// Asks for the test's progress twice a second and queues any new steps.
-async function watch() {
-  if (watching) return;
-  watching = true;
-  playback++;  // a recording that is still loading gives way
-  let me = null, failures = 0;
-  while (true) {
-    try {
-      const test = await (await fetch("/status")).json();
-      failures = 0;
-      if (!me || test.id !== me.test.id) me = start(test, true);
-      me.test = test;
-      me.queue.push(...test.steps.slice(me.received));
-      me.received = test.steps.length;
-      if (!test.running) {
-        finishLive(me, test);
-        break;
-      }
-    } catch (error) {
-      console.error(error);
-      if (++failures === 5) {
-        const lost = "Lost contact with Open Door. Check that app.py is still running.";
-        if (me) finishLive(me, {error: lost});
-        else showAlert(lost);
-        break;
-      }
-    }
-    await wait(500);
-  }
-  watching = false;
-}
-
-// The steps still queued play out quickly, then the results appear.
-function finishLive(me, test) {
-  me.final = test;
-  if (document.activeElement === $("stop")) $("skip").focus({preventScroll: true});
-  $("stop").hidden = true;
-}
-
-$("start").onsubmit = async event => {
-  event.preventDefault();
-  showAlert("");
-  const html = site === "paste" ? $("html").value : undefined;
-  const limit = Number($("html").dataset.limit);
-  if (html && new Blob([html]).size > limit)
-    return showAlert(`That page is too big. The most you can paste is ${limit / 1000} KB.`, "html");
-  const chosen = document.querySelector("[name=task]:checked");
-  const task = chosen.id === "task-own" ? $("own-task").value : chosen.value;
-  try {
-    const reply = await fetch("/test", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({site, persona, link: $("link").value, html, task}),
-    });
-    const {message, field, id, stop_key} = await reply.json();
-    if (reply.ok) {
-      sessionStorage.setItem("stop", JSON.stringify({id, key: stop_key}));
-      return watch();
-    }
-    showAlert(message, field);
-  } catch {
-    showAlert("Open Door is not answering. Check that app.py is still running.");
-  }
-};
-
-// ---- Watching a recorded test ----
-
-let playback = 0;  // changes when a recording still loading should give way to something newer
-
-async function replay(example, who) {
-  if (watching) return showAlert("A test is already running");
-  showAlert("");
-  const asked = ++playback;
-  let test;
-  try {
-    const reply = await fetch(`/recording/${example}/${who}`);
-    test = await reply.json();
-    if (!reply.ok) return showAlert(test.message);
-  } catch {
-    return showAlert("Open Door is not answering. Check that app.py is still running.");
-  }
-  if (asked !== playback) return;
-  const me = start(test, false);
-  me.total = test.steps.length;
-  me.queue.push(...test.steps);
-  me.final = test;
-}
-
-for (const button of document.querySelectorAll(".watch-row button"))
-  button.onclick = () => replay(button.dataset.site, button.dataset.persona);
-$("pause").onclick = () => setPaused(!paused);
-$("skip").onclick = () => { if (player) player.skipping = true; };
-
-// Reloading the page, or opening a second tab, rejoins a test in progress.
-fetch("/status").then(reply => reply.json()).then(test => { if (test.running) watch(); }).catch(() => {});
