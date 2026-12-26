@@ -1,0 +1,228 @@
+{
+ "site": "fixed",
+ "persona": "screen-reader",
+ "limit": 40,
+ "title": "Our example, fixed: the same charity after repairs",
+ "task": "Request 2 blankets",
+ "real_site": false,
+ "goal": "Request 2 blankets. Name: Asha. Deliver to: Sector 12 bus stop.",
+ "recorded_on": "24 December 2026",
+ "steps": [
+  {
+   "action": "pressed Tab",
+   "heard": "link, Home",
+   "box": {
+    "left": 0.01875,
+    "top": 0.02,
+    "width": 0.03350830078125,
+    "height": 0.02625
+   },
+   "alert": false,
+   "landmark": null,
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "link, About us",
+   "box": {
+    "left": 0.0713134765625,
+    "top": 0.02,
+    "width": 0.049853515625,
+    "height": 0.02625
+   },
+   "alert": false,
+   "landmark": null,
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, Share",
+   "box": {
+    "left": 0.28125,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "alert": false,
+   "landmark": null,
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, Call us",
+   "box": {
+    "left": 0.3522216796875,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "alert": false,
+   "landmark": null,
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, Request a blanket",
+   "box": {
+    "left": 0.423193359375,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "alert": false,
+   "landmark": null,
+   "picture": true
+  },
+  {
+   "action": "pressed Enter",
+   "heard": "button, Request a blanket. Message: Request form opened.",
+   "box": {
+    "left": 0.423193359375,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "alert": false,
+   "landmark": "a message",
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "text box, Your name",
+   "box": {
+    "left": 0.28125,
+    "top": 0.53908203125,
+    "width": 0.4375,
+    "height": 0.0525
+   },
+   "alert": false,
+   "landmark": "a text box",
+   "picture": true
+  },
+  {
+   "action": "typed 'Asha'",
+   "heard": "text box, Your name, contains 'Asha'",
+   "box": {
+    "left": 0.28125,
+    "top": 0.53908203125,
+    "width": 0.4375,
+    "height": 0.0525
+   },
+   "alert": false,
+   "landmark": "a text box",
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "text box, Where should we deliver?",
+   "box": {
+    "left": 0.28125,
+    "top": 0.63533203125,
+    "width": 0.4375,
+    "height": 0.0525
+   },
+   "alert": false,
+   "landmark": "a text box",
+   "picture": true
+  },
+  {
+   "action": "typed 'Sector 12 bus stop'",
+   "heard": "text box, Where should we deliver?, contains 'Sector 12 bus stop'",
+   "box": {
+    "left": 0.28125,
+    "top": 0.63533203125,
+    "width": 0.4375,
+    "height": 0.0525
+   },
+   "alert": false,
+   "landmark": "a text box",
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, 1",
+   "box": {
+    "left": 0.28125,
+    "top": 0.75783203125,
+    "width": 0.03798828125,
+    "height": 0.05625
+   },
+   "alert": false,
+   "landmark": null,
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, 2",
+   "box": {
+    "left": 0.32891845703125,
+    "top": 0.75783203125,
+    "width": 0.03798828125,
+    "height": 0.05625
+   },
+   "alert": false,
+   "landmark": null,
+   "picture": true
+  },
+  {
+   "action": "pressed Enter",
+   "heard": "button, 2",
+   "box": {
+    "left": 0.32891845703125,
+    "top": 0.75783203125,
+    "width": 0.03798828125,
+    "height": 0.05625
+   },
+   "alert": false,
+   "landmark": null,
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, 3",
+   "box": {
+    "left": 0.3765869140625,
+    "top": 0.75783203125,
+    "width": 0.03798828125,
+    "height": 0.05625
+   },
+   "alert": false,
+   "landmark": null,
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, Send request",
+   "box": {
+    "left": 0.28125,
+    "top": 0.86908203125,
+    "width": 0.108740234375,
+    "height": 0.0575
+   },
+   "alert": false,
+   "landmark": null,
+   "picture": true
+  },
+  {
+   "action": "pressed Enter",
+   "heard": "button, Send request. Message: Request received. Your blankets are on the way.",
+   "box": {
+    "left": 0.28125,
+    "top": 0.86908203125,
+    "width": 0.108740234375,
+    "height": 0.0575
+   },
+   "alert": false,
+   "landmark": "a message",
+   "picture": true
+  }
+ ],
+ "report": {
+  "done": true,
+  "ended": "finished",
+  "story": "I successfully requested 2 blankets for Asha to be delivered to the Sector 12 bus stop. The form was easy to navigate and the confirmation message was clear.",
+  "key_step": 16,
+  "key_step_is_alert": false,
+  "groups": []
+ }
+}

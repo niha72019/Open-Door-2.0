@@ -116,7 +116,7 @@ To try the questions without using Gemini, start the app with `OPEN_DOOR_STAND_I
 
 Videos use `ffmpeg` if it is installed, or else the copy that comes with `imageio-ffmpeg`. On a Linux server, also install a Hindi font, or Hindi captions show empty boxes: `sudo apt install fonts-noto-core`.
 
-To fill "Watch a recorded test", test one of our examples with "Save this test" ticked, then choose it with `python pick_recording.py`.
+The demos under "Watch a recorded test" are in `featured/`. To change one, test one of our examples with "Save this test" ticked, choose it with `python pick_recording.py`, then commit `featured/`.
 
 You can also run each code check on its own, with a file or a link: `python checks.py`, `python keyboard.py` and `python low_vision.py` (each checks `pages/broken.html` unless you give it another page).
 

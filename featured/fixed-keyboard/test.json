@@ -1,0 +1,167 @@
+{
+ "site": "fixed",
+ "persona": "keyboard",
+ "limit": 80,
+ "title": "Our example, fixed: the same charity after repairs",
+ "task": "Press Tab through the page, with no mouse",
+ "real_site": false,
+ "goal": "Press Tab through the page, with no mouse",
+ "recorded_on": "26 December 2026",
+ "steps": [
+  {
+   "action": "",
+   "text": "Opened the page and found 11 things that can be clicked. Now pressing Tab, with no mouse.",
+   "box": null,
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Tab → “Home” link. Focus visible ✓",
+   "box": {
+    "left": 0.01875,
+    "top": 0.02,
+    "width": 0.03350830078125,
+    "height": 0.02625
+   },
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Tab → “About us” link. Focus visible ✓",
+   "box": {
+    "left": 0.0713134765625,
+    "top": 0.02,
+    "width": 0.049853515625,
+    "height": 0.02625
+   },
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Tab → “Share” button. Focus visible ✓",
+   "box": {
+    "left": 0.28125,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Tab → “Call us” button. Focus visible ✓",
+   "box": {
+    "left": 0.3522216796875,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Tab → “Request a blanket” button. Focus visible ✓",
+   "box": {
+    "left": 0.423193359375,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Tab → “Your name” text box. Focus visible ✓",
+   "box": {
+    "left": 0.28125,
+    "top": 0.53908203125,
+    "width": 0.4375,
+    "height": 0.0525
+   },
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Tab → “Where should we deliver?” text box. Focus visible ✓",
+   "box": {
+    "left": 0.28125,
+    "top": 0.63533203125,
+    "width": 0.4375,
+    "height": 0.0525
+   },
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Tab → “1” button. Focus visible ✓",
+   "box": {
+    "left": 0.28125,
+    "top": 0.75783203125,
+    "width": 0.03798828125,
+    "height": 0.05625
+   },
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Tab → “2” button. Focus visible ✓",
+   "box": {
+    "left": 0.32891845703125,
+    "top": 0.75783203125,
+    "width": 0.03798828125,
+    "height": 0.05625
+   },
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Tab → “3” button. Focus visible ✓",
+   "box": {
+    "left": 0.3765869140625,
+    "top": 0.75783203125,
+    "width": 0.03798828125,
+    "height": 0.05625
+   },
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Tab → “Send request” button. Focus visible ✓",
+   "box": {
+    "left": 0.28125,
+    "top": 0.86908203125,
+    "width": 0.108740234375,
+    "height": 0.0575
+   },
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Tab → back to the top of the page. The keyboard went round the whole page in 12 presses.",
+   "box": null,
+   "problem": false,
+   "picture": true
+  }
+ ],
+ "report": {
+  "done": true,
+  "ended": "finished",
+  "story": "Open Door pressed Tab 12 times and went round the whole page. It reached 11 of the 11 clickable items it found. Every one showed clearly where the keyboard was, in an order that follows the page.",
+  "checked_by": "Checked by code, with no AI: after every press of Tab, Open Door compared a picture of the item with and without the keyboard on it. The hidden request form was opened first, so its controls were checked too.",
+  "key_step": 13,
+  "key_step_is_alert": false,
+  "groups": []
+ }
+}

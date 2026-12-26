@@ -1,0 +1,107 @@
+{
+ "site": "fixed",
+ "persona": "low-vision",
+ "limit": null,
+ "title": "Our example, fixed: the same charity after repairs",
+ "task": "Read the page at 200% zoom and 320 pixels wide",
+ "real_site": false,
+ "goal": "Read the page at 200% zoom and 320 pixels wide",
+ "recorded_on": "25 December 2026",
+ "steps": [
+  {
+   "action": "",
+   "text": "Viewing at 200% zoom. On a 1280-pixel screen, the page is now 640 pixels wide, drawn twice as big.",
+   "box": null,
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Checking contrast on 17 pieces of text.",
+   "box": null,
+   "problem": false,
+   "picture": false
+  },
+  {
+   "action": "",
+   "text": "All 17 that could be measured are dark enough.",
+   "box": null,
+   "problem": false,
+   "picture": false
+  },
+  {
+   "action": "",
+   "text": "Checking the layout at 200% zoom: sideways scrolling, and text cut off or overlapping.",
+   "box": null,
+   "problem": false,
+   "picture": false
+  },
+  {
+   "action": "",
+   "text": "The page fits the width, with no sideways scrolling, and no text is cut off or overlapping.",
+   "box": null,
+   "problem": false,
+   "picture": false
+  },
+  {
+   "action": "",
+   "text": "Checking 320px reflow: the page is now 320 pixels wide, the WCAG reflow test. That is like 400% zoom, or a small phone.",
+   "box": null,
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Checking for sideways scrolling, and text cut off or overlapping, at 320 pixels wide.",
+   "box": null,
+   "problem": false,
+   "picture": false
+  },
+  {
+   "action": "",
+   "text": "The page fits the width, with no sideways scrolling, and no text is cut off or overlapping.",
+   "box": null,
+   "problem": false,
+   "picture": false
+  },
+  {
+   "action": "",
+   "text": "Checking contrast on 17 pieces of text again, at this size.",
+   "box": null,
+   "problem": false,
+   "picture": false
+  },
+  {
+   "action": "",
+   "text": "No new contrast problems at this size.",
+   "box": null,
+   "problem": false,
+   "picture": false
+  },
+  {
+   "action": "",
+   "text": "Comparing the page at normal size with 200% zoom…",
+   "box": null,
+   "problem": false,
+   "picture": false
+  },
+  {
+   "action": "",
+   "text": "Side by side: normal size on the left, 200% zoom on the right. No problems were found to outline.",
+   "box": null,
+   "problem": false,
+   "alt": "The page at normal size on the left and at 200% zoom on the right.",
+   "picture": true
+  }
+ ],
+ "report": {
+  "done": true,
+  "ended": "finished",
+  "story": "Open Door looked at the page at 200% zoom and 320 pixels wide, and checked the contrast of 17 pieces of text. All of it was clear enough, the page fit the screen, and no text was cut off or overlapping.",
+  "checked_by": "Checked by code, with no AI. Contrast is worked out from the colours the browser actually draws, using the WCAG formula. The hidden request form was opened first, so it was checked too.",
+  "key_step": 12,
+  "key_step_is_alert": false,
+  "groups": [],
+  "key_label": "Normal size and 200% zoom, side by side"
+ }
+}

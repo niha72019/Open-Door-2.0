@@ -27,6 +27,7 @@ from ask import ASK_LIMIT, QUICK_QUESTIONS, AskError, answer
 from checks import group_problems
 from keyboard import MAX_TABS, check_keyboard
 from low_vision import check_low_vision
+from pick_recording import FEATURED, featured_folder, read_test
 from reports import LABELS, present
 from safety import PastedPage, SiteError, check_link
 from words import HINDI, LANGUAGES, t, translate, translate_date
@@ -46,8 +47,8 @@ PERSONAS = {
     "low-vision": {"check": check_low_vision, "limit": None,
                    "task": "Read the page at 200% zoom and 320 pixels wide"},
 }
+FEATURED_NAMES = {featured_folder(site, persona).name for site in EXAMPLES for persona in PERSONAS}
 LIVE_PACE = 0.6  # seconds between steps of the code checks, so people watching can follow them
-RECORDINGS = ROOT / "recordings"
 KEEP_TESTS = 20  # newest tests kept in memory, so their owners can go on reading and asking
 TIME_LIMIT = 300  # seconds, so a silent AI service cannot block later tests
 TESTS_PER_DAY = 15
@@ -233,29 +234,20 @@ def keep(entry, goal):
         entry["test"]["save_error"] = "This test couldn’t be saved."
 
 
-def read_recording(folder):
-    try:
-        return json.loads((folder / "test.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-
-
 def find_report(key):
     """A finished test by its report key: a recent test, a chosen recording or a saved test."""
     kind, _, name = str(key or "").partition("-")
     if kind == "live" and name in tests and tests[name]["test"]["report"]:
         return tests[name]["test"]
-    if kind == "rec" and re.fullmatch(r"example-[a-z-]+", name):
-        return read_recording(RECORDINGS / name)
+    if kind == "rec" and name in FEATURED_NAMES:
+        return read_test(FEATURED / name)
     return saved.load(name) if kind == "saved" else None
 
 
 def find_recording(site, persona):
     """The recording chosen with pick_recording.py, or None. Visitors' tests are never used."""
-    chosen = [RECORDINGS / f"example-{site}-{persona}"]
-    if persona == "screen-reader":  # chosen before tests had personas
-        chosen.append(RECORDINGS / f"example-{site}")
-    return next((folder for folder in chosen if (folder / "test.json").exists()), None)
+    folder = featured_folder(site, persona)
+    return folder if read_test(folder) else None
 
 
 def language():
@@ -410,7 +402,7 @@ def picture(token, step):
 @app.get("/recording/<site>/<persona>")
 def recording(site, persona):
     folder = find_recording(site, persona) if site in EXAMPLES and persona in PERSONAS else None
-    test = folder and read_recording(folder)
+    test = folder and read_test(folder)
     if not test:
         return say(404, "There is no recording of this test yet.")
     return jsonify(shown_as(test, f"/recorded/{folder.name}", f"rec-{folder.name}"))
@@ -538,9 +530,9 @@ def ask_about_report():
 
 @app.get("/recorded/<folder>/<int:step>.jpg")
 def recorded_picture(folder, step):
-    if not re.fullmatch(r"example-[a-z-]+", folder):
+    if folder not in FEATURED_NAMES:
         abort(404)
-    return send_from_directory(RECORDINGS, f"{folder}/{step}.jpg")
+    return send_from_directory(FEATURED, f"{folder}/{step}.jpg")
 
 
 if __name__ == "__main__":

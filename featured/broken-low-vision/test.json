@@ -1,0 +1,201 @@
+{
+ "site": "broken",
+ "persona": "low-vision",
+ "limit": null,
+ "title": "Our example: a blanket charity with hidden problems",
+ "task": "Read the page at 200% zoom and 320 pixels wide",
+ "real_site": false,
+ "goal": "Read the page at 200% zoom and 320 pixels wide",
+ "recorded_on": "25 December 2026",
+ "steps": [
+  {
+   "action": "",
+   "text": "Viewing at 200% zoom. On a 1280-pixel screen, the page is now 640 pixels wide, drawn twice as big.",
+   "box": null,
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Checking contrast on 17 pieces of text.",
+   "box": null,
+   "problem": false,
+   "picture": false
+  },
+  {
+   "action": "",
+   "text": "Problem: “Tap the blanket to request one. We deliver the same evening.” is #a0aab4 on #ffffff: a contrast of 2.4 to 1. Text this size needs at least 4.5 to 1.",
+   "box": {
+    "left": 0.0625,
+    "top": 0.4746875,
+    "width": 0.875,
+    "height": 0.0525
+   },
+   "problem": true,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Problem: “We only use your details to deliver your blankets.” is #b4bcc4 on #ffffff: a contrast of 1.9 to 1. Text this size needs at least 4.5 to 1.",
+   "box": {
+    "left": 0.0625,
+    "top": 0.6206640625,
+    "width": 0.875,
+    "height": 0.0425
+   },
+   "problem": true,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Checking the layout at 200% zoom: sideways scrolling, and text cut off or overlapping.",
+   "box": null,
+   "problem": false,
+   "picture": false
+  },
+  {
+   "action": "",
+   "text": "The page fits the width, with no sideways scrolling, and no text is cut off or overlapping.",
+   "box": null,
+   "problem": false,
+   "picture": false
+  },
+  {
+   "action": "",
+   "text": "Checking 320px reflow: the page is now 320 pixels wide, the WCAG reflow test. That is like 400% zoom, or a small phone.",
+   "box": null,
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Checking for sideways scrolling, and text cut off or overlapping, at 320 pixels wide.",
+   "box": null,
+   "problem": false,
+   "picture": false
+  },
+  {
+   "action": "",
+   "text": "Problem: the page is 576 pixels wide but the screen is 320, so people must scroll sideways.",
+   "box": null,
+   "problem": true,
+   "picture": false
+  },
+  {
+   "action": "",
+   "text": "Problem: The box starting “Winter appeal: 1,240 blankets given out so far this year.” reaches 576 pixels across, but the page is only 320 pixels wide, so people must scroll sideways.",
+   "box": {
+    "left": 0,
+    "top": 0.399375,
+    "width": 1,
+    "height": 0.205
+   },
+   "problem": true,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Problem: “Deliveries every evening, 6 pm to 10 pm.” is cut off on a 320-pixel-wide screen: its box is too small for the words.",
+   "box": {
+    "left": 0,
+    "top": 0.444375,
+    "width": 0.825,
+    "height": 0.111953125
+   },
+   "problem": true,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Checking contrast on 17 pieces of text again, at this size.",
+   "box": null,
+   "problem": false,
+   "picture": false
+  },
+  {
+   "action": "",
+   "text": "No new contrast problems at this size.",
+   "box": null,
+   "problem": false,
+   "picture": false
+  },
+  {
+   "action": "",
+   "text": "Comparing the page at normal size with 200% zoom…",
+   "box": null,
+   "problem": false,
+   "picture": false
+  },
+  {
+   "action": "",
+   "text": "Side by side: normal size on the left, 200% zoom on the right. The pink outlines mark the problems found.",
+   "box": null,
+   "problem": false,
+   "alt": "The page at normal size on the left and at 200% zoom on the right, with the problems outlined in pink.",
+   "picture": true
+  }
+ ],
+ "report": {
+  "done": false,
+  "ended": "finished",
+  "story": "Open Door looked at the page at 200% zoom and 320 pixels wide, and checked the contrast of 17 pieces of text.",
+  "checked_by": "Checked by code, with no AI. Contrast is worked out from the colours the browser actually draws, using the WCAG formula. The hidden request form was opened first, so it was checked too.",
+  "key_step": 15,
+  "key_step_is_alert": true,
+  "groups": [
+   {
+    "kind": "contrast",
+    "title": "2 pieces of text are too faint to read",
+    "why": "Pale text on a pale background fades away for people with low vision, and for everyone in bright sunlight or on a cheap screen.",
+    "how": "Make the text darker, or the background lighter, until the contrast is at least 4.5 to 1 (3 to 1 for large text). We suggest a close colour that passes.",
+    "items": [
+     {
+      "kind": "contrast",
+      "problem": "“Tap the blanket to request one. We deliver the same evening.” is #a0aab4 on #ffffff: a contrast of 2.4 to 1. Text this size needs at least 4.5 to 1.",
+      "step": 3,
+      "html": "p.note {\n  color: #a0aab4;  /* 2.4 to 1 */\n}",
+      "fixed_html": "p.note {\n  color: #70777e;  /* 4.5 to 1 */\n}"
+     },
+     {
+      "kind": "contrast",
+      "problem": "“We only use your details to deliver your blankets.” is #b4bcc4 on #ffffff: a contrast of 1.9 to 1. Text this size needs at least 4.5 to 1.",
+      "step": 4,
+      "html": "p.small-print {\n  color: #b4bcc4;  /* 1.9 to 1 */\n}",
+      "fixed_html": "p.small-print {\n  color: #71767b;  /* 4.6 to 1 */\n}"
+     }
+    ]
+   },
+   {
+    "kind": "sideways",
+    "title": "1 item makes the page scroll sideways",
+    "why": "When text is zoomed in or the screen is narrow, people have to scroll left and right along every line, and easily lose their place.",
+    "how": "Let things shrink to fit the screen: avoid fixed widths, use max-width: 100% instead, and let long text wrap onto the next line.",
+    "items": [
+     {
+      "kind": "sideways",
+      "problem": "The box starting “Winter appeal: 1,240 blankets given out so far this year.” reaches 576 pixels across, but the page is only 320 pixels wide, so people must scroll sideways.",
+      "step": 10,
+      "html": null,
+      "fixed_html": null
+     }
+    ]
+   },
+   {
+    "kind": "clipped",
+    "title": "1 piece of text is cut off",
+    "why": "When text gets bigger, a box with a fixed size hides the words that no longer fit, so people never see them.",
+    "how": "Let boxes grow with their text: use min-height instead of height, and don’t use overflow: hidden on boxes that hold text.",
+    "items": [
+     {
+      "kind": "clipped",
+      "problem": "“Deliveries every evening, 6 pm to 10 pm.” is cut off on a 320-pixel-wide screen: its box is too small for the words.",
+      "step": 11,
+      "html": null,
+      "fixed_html": null
+     }
+    ]
+   }
+  ],
+  "key_label": "Normal size and 200% zoom, side by side"
+ }
+}

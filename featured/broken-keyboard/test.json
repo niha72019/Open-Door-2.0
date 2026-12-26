@@ -1,0 +1,249 @@
+{
+ "site": "broken",
+ "persona": "keyboard",
+ "limit": 80,
+ "title": "Our example: a blanket charity with hidden problems",
+ "task": "Press Tab through the page, with no mouse",
+ "real_site": false,
+ "goal": "Press Tab through the page, with no mouse",
+ "recorded_on": "25 December 2026",
+ "steps": [
+  {
+   "action": "",
+   "text": "Opened the page and found 11 things that can be clicked. Now pressing Tab, with no mouse.",
+   "box": null,
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Tab → button with no name. Focus visible ✓",
+   "box": {
+    "left": 0.423193359375,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Tab → “Home” link. Focus not visible ✗. Problem: Nothing on the screen changes when the keyboard is on the “Home” link. Problem: After the button with no name, Tab jumps back up the page to the “Home” link. The button with no name has tabindex=\"1\", which pulls it out of the normal order.",
+   "box": {
+    "left": 0.01875,
+    "top": 0.02,
+    "width": 0.03350830078125,
+    "height": 0.02625
+   },
+   "problem": true,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Tab → “About us” link. Focus not visible ✗. Problem: Nothing on the screen changes when the keyboard is on the “About us” link.",
+   "box": {
+    "left": 0.0713134765625,
+    "top": 0.02,
+    "width": 0.049853515625,
+    "height": 0.02625
+   },
+   "problem": true,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Tab → button with no name. Focus visible ✓",
+   "box": {
+    "left": 0.28125,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Tab → button with no name. Focus visible ✓",
+   "box": {
+    "left": 0.3522216796875,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Tab → text box with no name. Focus visible ✓",
+   "box": {
+    "left": 0.28125,
+    "top": 0.53908203125,
+    "width": 0.4375,
+    "height": 0.0525
+   },
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Tab → text box with no name. Focus visible ✓",
+   "box": {
+    "left": 0.28125,
+    "top": 0.63533203125,
+    "width": 0.4375,
+    "height": 0.0525
+   },
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Tab → “Send request” button. Focus not visible ✗. Problem: Nothing on the screen changes when the keyboard is on the “Send request” button.",
+   "box": {
+    "left": 0.28125,
+    "top": 0.86908203125,
+    "width": 0.108740234375,
+    "height": 0.0575
+   },
+   "problem": true,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Tab → back to the top of the page. The keyboard went round the whole page in 9 presses.",
+   "box": null,
+   "problem": false,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Never reached: “1” (under “How many blankets?”) can be clicked, but Tab never reaches it.",
+   "box": {
+    "left": 0.28125,
+    "top": 0.73658203125,
+    "width": 0.03798828125,
+    "height": 0.05625
+   },
+   "problem": true,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Never reached: “2” (under “How many blankets?”) can be clicked, but Tab never reaches it.",
+   "box": {
+    "left": 0.32891845703125,
+    "top": 0.73658203125,
+    "width": 0.03798828125,
+    "height": 0.05625
+   },
+   "problem": true,
+   "picture": true
+  },
+  {
+   "action": "",
+   "text": "Never reached: “3” (under “How many blankets?”) can be clicked, but Tab never reaches it.",
+   "box": {
+    "left": 0.3765869140625,
+    "top": 0.73658203125,
+    "width": 0.03798828125,
+    "height": 0.05625
+   },
+   "problem": true,
+   "picture": true
+  }
+ ],
+ "report": {
+  "done": false,
+  "ended": "finished",
+  "story": "Open Door pressed Tab 9 times and went round the whole page. It reached 8 of the 11 clickable items it found.",
+  "checked_by": "Checked by code, with no AI: after every press of Tab, Open Door compared a picture of the item with and without the keyboard on it. The hidden request form was opened first, so its controls were checked too.",
+  "key_step": 3,
+  "key_step_is_alert": true,
+  "groups": [
+   {
+    "kind": "unreachable",
+    "title": "3 clickable items can’t be reached with the keyboard",
+    "why": "Pressing Tab skips over them, so anyone who can’t use a mouse can’t choose them at all.",
+    "how": "Use real buttons and links, which the keyboard reaches by itself. Never put tabindex=\"-1\" on something people need to click.",
+    "items": [
+     {
+      "kind": "unreachable",
+      "problem": "“1” (under “How many blankets?”) can be clicked, but Tab never reaches it.",
+      "step": 11,
+      "selector": "div.choice",
+      "html": "<div class=\"choice\" data-count=\"1\">1</div>",
+      "fixed_html": "<button type=\"button\" class=\"choice\" data-count=\"1\">1</button>"
+     },
+     {
+      "kind": "unreachable",
+      "problem": "“2” (under “How many blankets?”) can be clicked, but Tab never reaches it.",
+      "step": 12,
+      "selector": "div.choice",
+      "html": "<div class=\"choice\" data-count=\"2\">2</div>",
+      "fixed_html": "<button type=\"button\" class=\"choice\" data-count=\"2\">2</button>"
+     },
+     {
+      "kind": "unreachable",
+      "problem": "“3” (under “How many blankets?”) can be clicked, but Tab never reaches it.",
+      "step": 13,
+      "selector": "div.choice",
+      "html": "<div class=\"choice\" data-count=\"3\">3</div>",
+      "fixed_html": "<button type=\"button\" class=\"choice\" data-count=\"3\">3</button>"
+     }
+    ]
+   },
+   {
+    "kind": "focus-hidden",
+    "title": "3 items show no sign of the keyboard",
+    "why": "When the keyboard lands on them, nothing on the screen changes, so a sighted keyboard user can’t tell where they are.",
+    "how": "Don’t remove the focus outline (outline: none). If you restyle it, keep it easy to see, for example a thick outline in a colour that stands out:",
+    "items": [
+     {
+      "kind": "focus-hidden",
+      "problem": "Nothing on the screen changes when the keyboard is on the “Home” link.",
+      "step": 3,
+      "selector": "header a",
+      "html": "<a href=\"#home\">Home</a>",
+      "fixed_html": null
+     },
+     {
+      "kind": "focus-hidden",
+      "problem": "Nothing on the screen changes when the keyboard is on the “About us” link.",
+      "step": 4,
+      "selector": "header a",
+      "html": "<a href=\"#about\">About us</a>",
+      "fixed_html": null
+     },
+     {
+      "kind": "focus-hidden",
+      "problem": "Nothing on the screen changes when the keyboard is on the “Send request” button.",
+      "step": 9,
+      "selector": "button.send",
+      "html": "<button class=\"send\" type=\"submit\">Send request</button>",
+      "fixed_html": null
+     }
+    ],
+    "fix_code": "header a:focus-visible,\nbutton.send:focus-visible {\n  outline: 3px solid #1a5fb4;\n  outline-offset: 2px;\n}"
+   },
+   {
+    "kind": "order",
+    "title": "The order jumps around in 1 place",
+    "why": "People expect Tab to move through the page in reading order, top to bottom. Jumps make them lose their place and miss things.",
+    "how": "Put items in the page code in the order they appear on screen, and don’t use tabindex values above 0.",
+    "items": [
+     {
+      "kind": "order",
+      "problem": "After the button with no name, Tab jumps back up the page to the “Home” link. The button with no name has tabindex=\"1\", which pulls it out of the normal order.",
+      "step": 3,
+      "selector": "#request",
+      "html": "<button id=\"request\" tabindex=\"1\"><span aria-hidden=\"true\">🛏️</span></button>",
+      "fixed_html": "<button id=\"request\"><span aria-hidden=\"true\">🛏️</span></button>"
+     }
+    ]
+   }
+  ]
+ }
+}
