@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}{{ t("This report isn’t here") }} – Open Door{% endblock %}
+{% block title %}This report isn’t here – Open Door{% endblock %}
 {% block brand %}<a href="/">Open Door</a>{% endblock %}
-{% block heading %}<h1>{{ t("This report isn’t here") }}</h1>{% endblock %}
+{% block heading %}<h1>This report isn’t here</h1>{% endblock %}
 {% block main %}
-  <p>{{ t("It may have been deleted by the person who saved it, or it is more than {n} days old. Check that you have the whole link.", n=keep_days) }}</p>
-  <p><a href="/">{{ t("Test a website yourself") }}</a></p>
+  <p>It may have been deleted by the person who saved it, or it is more than {{ keep_days }} days old. Check that you have the whole link.</p>
+  <p><a href="/">Test a website yourself</a></p>
 {% endblock %}

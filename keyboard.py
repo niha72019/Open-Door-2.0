@@ -16,14 +16,14 @@ import sys
 
 from blindfold import FOCUSED
 from checks import group_problems
-from pictures import snapshot
+from pictures import look_and_snap, snapshot
 from safety import address_of, finish_first, is_ours, open_browser, open_page
+from unseen import GROUP, REASONS, name_of, repair
 
 MAX_TABS = 80
 SHOWN_PER_KIND = 6  # problems that also get their own step in the split view
 PAD = 4  # pixels around an item, where a focus outline is usually drawn
 FRAME_PRESSES = 25  # Tab presses inside an embedded frame before we call it stuck
-SPOKEN = {"textbox": "text box", "radio": "radio button", "generic": "item", "StaticText": "text"}
 
 # Our example pages hide the request form until the blanket button is pressed.
 # Tab alone never opens it, so it is shown first and its controls are checked too.
@@ -99,10 +99,12 @@ FOCUSED_INFO = """function () {""" + KEEP + """
   const atTop = this === document.body || this === document.documentElement;
   const r = this.getBoundingClientRect();
   const tabindex = parseInt(this.getAttribute('tabindex'));
+  const s = getComputedStyle(this);
   return {
     id: keep(this), atTop, frame: this.tagName === 'IFRAME', tabindex: isNaN(tabindex) ? null : tabindex,
     page: {left: r.left + scrollX, top: r.top + scrollY, right: r.right + scrollX, bottom: r.bottom + scrollY},
     ...describe(this), selector: selector(this),
+    outline: s.outlineStyle === 'none' ? 'none' : `${s.outlineWidth} ${s.outlineStyle} ${s.outlineColor}`,
   };
 }"""
 
@@ -154,12 +156,13 @@ GROUPS = {
         "how": "Let Tab move on through the whole page. Only keep the keyboard inside a pop-up while it "
                "is open, and let the Escape key close it.",
     },
+    "unseen": GROUP,
     "focus-hidden": {
         "title": ("1 item shows no sign of the keyboard", "{n} items show no sign of the keyboard"),
         "why": "When the keyboard lands on them, nothing on the screen changes, so a sighted keyboard user "
                "can’t tell where they are.",
         "how": "Don’t remove the focus outline (outline: none). If you restyle it, keep it easy to see, "
-               "for example a thick outline in a colour that stands out:",
+               "for example a thick outline in a colour that stands out.",
     },
     "order": {
         "title": ("The order jumps around in 1 place", "The order jumps around in {n} places"),
@@ -171,11 +174,14 @@ GROUPS = {
 }
 
 
-def name_of(node):
-    """Roughly what the item is called, such as “Send request” button."""
-    role = node.get("role", {}).get("value", "item") if node else "item"
-    name = " ".join((node or {}).get("name", {}).get("value", "").split())[:60]
-    return f"“{name}” {SPOKEN.get(role, role)}" if name else f"{SPOKEN.get(role, role)} with no name"
+# What traps the keyboard is a script we can't see, so this shows the usual repair.
+LOOP_FIX = """<!-- An example, because the cause is in the page's script.
+     A real dialog keeps Tab inside only while it is open, and Escape closes it. -->
+<dialog id="popup">
+  …
+  <button type="button" onclick="popup.close()">Close</button>
+</dialog>
+<script>popup.showModal();</script>"""
 
 
 def clip_of(rect, window):
@@ -212,12 +218,12 @@ class KeyboardTest:
     async def element(self, i):
         return await self.page.evaluate_handle("i => window.__od.items[i]", i)
 
-    async def step(self, text, problem=False, picture=None, box=None):
+    async def step(self, text, problem=False, picture=None, box=None, unseen=None):
         clock = asyncio.get_running_loop().time
         if self.pace and not self.stopping:
             await asyncio.sleep(max(0, self.last_step + self.pace - clock()))
         self.last_step = clock()
-        step = {"action": "", "text": text, "box": box, "problem": problem}
+        step = {"action": "", "text": text, "box": box, "problem": problem, **({"unseen": unseen} if unseen else {})}
         self.steps.append(step)
         if self.on_step:
             self.on_step(step, picture)
@@ -258,28 +264,31 @@ class KeyboardTest:
         item = await self.item(info["id"])
         clip = clip_of(item["rect"], self.window)
         focused = await self.page.screenshot(clip=clip, animations="disabled") if clip else None
-        picture, box = await snapshot(self.page, await self.element(info["id"]))
-        self.waiting = {**info, "number": number, "clip": clip, "focused": focused,
-                        "picture": picture, "box": box, "jump": jump}
+        element = await self.element(info["id"])
+        picture, box, unseen = await look_and_snap(self.page, element)
+        info["unseen"] = unseen
+        html, fixed_html = await repair(self.page, element) if unseen else (None, None)
+        self.waiting = {**info, "number": number, "clip": clip, "focused": focused, "picture": picture, "box": box,
+                        "jump": None if unseen else jump, "repair": {"html": html, "fixed_html": fixed_html}}
 
     async def let_go(self, compare=True):
         """The keyboard has left the item: compare how it looks now, then add its step."""
         held, self.waiting = self.waiting, None
         parts, problems = [f"Tab → {held['name']}"], []
-        if compare:
+        if held["unseen"]:
+            parts.append("Nothing to see there ✗")
+            problems.append(("unseen", f"The keyboard lands on the {held['name']}, but you can’t see it: "
+                                       f"{REASONS[held['unseen']]}.", {"selector": held["selector"], **held["repair"]}))
+        elif compare:
             item = await self.item(held["id"])
             clip = clip_of(item["rect"], self.window)
-            if not held["clip"]:
-                parts.append("Focus not visible ✗ (off the screen)")
-                problems.append(("focus-hidden", f"The keyboard lands on the {held['name']}, but it is off the "
-                                                 f"screen or too small to see.", item))
             # Only the same area at the same size can be compared fairly.
-            elif clip and (clip["width"], clip["height"]) == (held["clip"]["width"], held["clip"]["height"]):
+            if clip and held["clip"] and (clip["width"], clip["height"]) == (held["clip"]["width"], held["clip"]["height"]):
                 unfocused = await self.page.screenshot(clip=clip, animations="disabled")
                 if unfocused == held["focused"]:
                     parts.append("Focus not visible ✗")
                     problems.append(("focus-hidden", f"Nothing on the screen changes when the keyboard is "
-                                                     f"on the {held['name']}.", item))
+                                                     f"on the {held['name']}.", focus_fix(held)))
                 else:
                     parts.append("Focus visible ✓")
             else:
@@ -291,13 +300,14 @@ class KeyboardTest:
         text = ". ".join(parts)
         if problems:
             text += "." + "".join(f" Problem: {sentence}" for _, sentence, _ in problems)
-        await self.step(text, bool(problems), held["picture"], held["box"])
+        await self.step(text, bool(problems), held["picture"], held["box"], held["unseen"])
 
     async def jump(self, info):
         """Did Tab just jump backwards from the previous item?"""
-        if not self.order or not jumps_back(self.order[-1]["page"], info["page"]):
+        seen = [item for item in self.order if not item.get("unseen")]  # hidden items have no place on the page
+        if not seen or not jumps_back(seen[-1]["page"], info["page"]):
             return None
-        before = self.order[-1]
+        before = seen[-1]
         sentence = f"After the {before['name']}, Tab jumps back up the page to the {info['name']}."
         # A tabindex above 0 is the usual cause, so point at it.
         culprit = next((x for x in (before, info) if (x["tabindex"] or 0) > 0), None)
@@ -305,7 +315,10 @@ class KeyboardTest:
             sentence += f" The {culprit['name']} has tabindex=\"{culprit['tabindex']}\", " \
                         f"which pulls it out of the normal order."
             return "order", sentence, await self.item(culprit["id"], "tabindex")
-        return "order", sentence, await self.item(info["id"])
+        # In the page's code this item comes later than the one below it on the screen.
+        first, second = await self.item(before["id"]), await self.item(info["id"])
+        return "order", sentence, {"selector": second["selector"], "html": f"{first['html']}\n…\n{second['html']}",
+                                   "fixed_html": f"{second['html']}\n…\n{first['html']}"}
 
     async def walk(self):
         """Press Tab until the keyboard goes round the page, gets stuck, or we reach our limit."""
@@ -368,8 +381,8 @@ class KeyboardTest:
                 sentence = f"{what} can be clicked, but Tab never reaches it."
                 self.problem("unreachable", sentence, len(self.steps) + 1, item)
                 if count < SHOWN_PER_KIND:
-                    picture, box = await snapshot(self.page, await self.element(i), scroll=True)
-                    await self.step(f"Never reached: {sentence}", True, picture, box)
+                    picture, box, unseen = await look_and_snap(self.page, await self.element(i), scroll=True)
+                    await self.step(f"Never reached: {sentence}", True, picture, box, unseen)
         elif ending in ("loop", "stuck"):
             info = await self.focused()
             if ending == "stuck":
@@ -380,17 +393,19 @@ class KeyboardTest:
                 sentence = (f"After the {self.order[-1]['name']}, Tab goes back to the {info['name']} and keeps going round "
                             f"the same {count} items, so the rest of the page can’t be reached.")
             item = await self.item(info["id"])
-            self.problem("focus-loop", sentence, len(self.steps) + 1, item)
-            picture, box = await snapshot(self.page, await self.element(info["id"]))
-            await self.step(f"Tab → {info['name']} again. Problem: {sentence}", True, picture, box)
+            self.problem("focus-loop", sentence, len(self.steps) + 1, {**item, "fixed_html": LOOP_FIX})
+            picture, box, unseen = await look_and_snap(self.page, await self.element(info["id"]))
+            await self.step(f"Tab → {info['name']} again. Problem: {sentence}", True, picture, box, unseen)
         elif ending == "limit":
             await self.step(f"Stopped after {MAX_TABS} presses, our limit. The rest of the page was not checked.")
         return ending, presses, len(set(reached) | set(clickable))
 
 
-def focus_css(items):
-    selectors = list(dict.fromkeys(f"{item['selector']}:focus-visible" for item in items if item["selector"]))
-    return ",\n".join(selectors[:6]) + " {\n  outline: 3px solid #1a5fb4;\n  outline-offset: 2px;\n}"
+def focus_fix(info):
+    """The outline the browser draws on the item now, and one that is easy to see."""
+    rule = f"{info['selector']}:focus-visible {{\n  outline: %s;\n}}"
+    return {"selector": info["selector"], "html": rule % info["outline"],
+            "fixed_html": rule % "3px solid #1a5fb4;\n  outline-offset: 2px"}
 
 
 async def check_keyboard(page_path, real_site=False, on_step=None, pace=0):
@@ -407,9 +422,6 @@ async def check_keyboard(page_path, real_site=False, on_step=None, pace=0):
         ending, presses, total = await finish_first(test.run(), on_cancel=lambda: setattr(test, "stopping", True))
 
     groups = group_problems(test.problems, GROUPS)
-    for group in groups:
-        if group["kind"] == "focus-hidden":
-            group["fix_code"] = focus_css(group["items"])
     reached = len(test.order)
     story = f"Open Door pressed Tab {presses} time{'' if presses == 1 else 's'}"
     story += {
@@ -429,7 +441,7 @@ async def check_keyboard(page_path, real_site=False, on_step=None, pace=0):
         checked_by += " The hidden request form was opened first, so its controls were checked too."
     return {
         "done": not test.problems,
-        "ended": "steps" if ending == "limit" else "finished",
+        "ended": {"limit": "steps", "loop": "stuck", "stuck": "stuck"}.get(ending, "finished"),
         "story": story,
         "checked_by": checked_by,
         "key_step": key_step,

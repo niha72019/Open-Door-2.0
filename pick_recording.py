@@ -40,7 +40,7 @@ def featured_folder(site, persona):
 
 def is_good(test):
     """Does it show what its example is meant to show, without running into a limit?"""
-    return test["report"]["done"] == (test["site"] == "fixed") and test["report"]["ended"] == "finished"
+    return test["report"]["done"] == (test["site"] == "fixed") and test["report"]["ended"] not in LIMITS
 
 
 def result_of(test):

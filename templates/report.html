@@ -1,14 +1,13 @@
 {% extends "base.html" %}
-{% block title %}{{ test.report.verdict }} – {{ t("Open Door report") }}{% endblock %}
+{% block title %}{{ test.report.verdict }} – Open Door report{% endblock %}
 {% block head %}<meta name="robots" content="noindex">{% endblock %}
 {% block brand %}<a href="/">Open Door</a>{% endblock %}
 {% block heading %}
-    <h1>{{ t("Open Door report") }}</h1>
-    <p class="lead">{{ t("This is a test that someone saved. You can play it back, and the results are below.") }} <a href="/">{{ t("Test a website yourself") }}</a></p>
+    <h1>Open Door report</h1>
+    <p class="lead">This is a test that someone saved. You can play it back, and the results are below. <a href="/">Test a website yourself</a></p>
 {% endblock %}
 {% block main %}{% include "_player.html" %}{% endblock %}
 {% block scripts %}
-<script id="words" type="application/json">{{ words|tojson }}</script>
 <script src="{{ url_for('static', filename='app.js') }}"></script>
 <script id="saved-test" type="application/json">{{ test|tojson }}</script>
 <script>showSavedReport(JSON.parse(document.getElementById("saved-test").textContent));</script>

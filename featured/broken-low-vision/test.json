@@ -6,7 +6,7 @@
  "task": "Read the page at 200% zoom and 320 pixels wide",
  "real_site": false,
  "goal": "Read the page at 200% zoom and 320 pixels wide",
- "recorded_on": "25 December 2026",
+ "recorded_on": "26 December 2026",
  "steps": [
   {
    "action": "",
@@ -175,8 +175,8 @@
       "kind": "sideways",
       "problem": "The box starting “Winter appeal: 1,240 blankets given out so far this year.” reaches 576 pixels across, but the page is only 320 pixels wide, so people must scroll sideways.",
       "step": 10,
-      "html": null,
-      "fixed_html": null
+      "html": "p.appeal {\n  width: 520px;\n}",
+      "fixed_html": "p.appeal {\n  width: 100%;\n  max-width: 520px;\n  overflow-wrap: anywhere;\n}"
      }
     ]
    },
@@ -190,8 +190,8 @@
       "kind": "clipped",
       "problem": "“Deliveries every evening, 6 pm to 10 pm.” is cut off on a 320-pixel-wide screen: its box is too small for the words.",
       "step": 11,
-      "html": null,
-      "fixed_html": null
+      "html": "p.hours {\n  overflow: hidden;\n  height: 1.4em;\n}",
+      "fixed_html": "p.hours {\n  overflow: visible;\n  height: auto;\n  min-height: 1.4em;\n}"
      }
     ]
    }

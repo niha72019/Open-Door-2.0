@@ -6,7 +6,7 @@
  "task": "Press Tab through the page, with no mouse",
  "real_site": false,
  "goal": "Press Tab through the page, with no mouse",
- "recorded_on": "25 December 2026",
+ "recorded_on": "26 December 2026",
  "steps": [
   {
    "action": "",
@@ -199,34 +199,33 @@
     "kind": "focus-hidden",
     "title": "3 items show no sign of the keyboard",
     "why": "When the keyboard lands on them, nothing on the screen changes, so a sighted keyboard user can’t tell where they are.",
-    "how": "Don’t remove the focus outline (outline: none). If you restyle it, keep it easy to see, for example a thick outline in a colour that stands out:",
+    "how": "Don’t remove the focus outline (outline: none). If you restyle it, keep it easy to see, for example a thick outline in a colour that stands out.",
     "items": [
      {
       "kind": "focus-hidden",
       "problem": "Nothing on the screen changes when the keyboard is on the “Home” link.",
       "step": 3,
       "selector": "header a",
-      "html": "<a href=\"#home\">Home</a>",
-      "fixed_html": null
+      "html": "header a:focus-visible {\n  outline: none;\n}",
+      "fixed_html": "header a:focus-visible {\n  outline: 3px solid #1a5fb4;\n  outline-offset: 2px;\n}"
      },
      {
       "kind": "focus-hidden",
       "problem": "Nothing on the screen changes when the keyboard is on the “About us” link.",
       "step": 4,
       "selector": "header a",
-      "html": "<a href=\"#about\">About us</a>",
-      "fixed_html": null
+      "html": "header a:focus-visible {\n  outline: none;\n}",
+      "fixed_html": "header a:focus-visible {\n  outline: 3px solid #1a5fb4;\n  outline-offset: 2px;\n}"
      },
      {
       "kind": "focus-hidden",
       "problem": "Nothing on the screen changes when the keyboard is on the “Send request” button.",
       "step": 9,
       "selector": "button.send",
-      "html": "<button class=\"send\" type=\"submit\">Send request</button>",
-      "fixed_html": null
+      "html": "button.send:focus-visible {\n  outline: none;\n}",
+      "fixed_html": "button.send:focus-visible {\n  outline: 3px solid #1a5fb4;\n  outline-offset: 2px;\n}"
      }
-    ],
-    "fix_code": "header a:focus-visible,\nbutton.send:focus-visible {\n  outline: 3px solid #1a5fb4;\n  outline-offset: 2px;\n}"
+    ]
    },
    {
     "kind": "order",

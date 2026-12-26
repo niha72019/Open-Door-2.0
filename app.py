@@ -12,12 +12,10 @@ import threading
 import time
 from collections import OrderedDict
 from datetime import datetime, timezone
-from functools import partial
 from pathlib import Path
 
 from dotenv import load_dotenv
-from flask import (Flask, Response, abort, jsonify, make_response, render_template, request, send_file,
-                   send_from_directory)
+from flask import (Flask, Response, abort, jsonify, make_response, render_template, request, send_file, send_from_directory)
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 import saved
@@ -30,7 +28,6 @@ from low_vision import check_low_vision
 from pick_recording import FEATURED, featured_folder, read_test
 from reports import LABELS, present
 from safety import PastedPage, SiteError, check_link
-from words import HINDI, LANGUAGES, t, translate, translate_date
 
 ROOT = Path(__file__).parent
 EXAMPLES = {
@@ -186,22 +183,24 @@ def run_in_background(entry, page, goal, control, person, save):
             keep(entry, goal)
         test["report_key"] = f"live-{entry['token']}"
     except asyncio.CancelledError:
-        test["stopped"] = True
+        test["ending"] = "stopped" if test["stopping"] else "error"
     except SiteError as error:
-        test["error"] = str(error)
+        test.update(ending="site-error", error=str(error))
         if uses_ai and not test["steps"]:  # the page never opened, so the AI was never asked
             ai_used = False
             count("tests", -1)
     except AIUnavailable as error:
         print("AI service failed:", type(error.__cause__).__name__, "-", error.__cause__)
-        test["error"] = str(error)
+        test["ending"] = error.ending
     except asyncio.TimeoutError:
-        test["error"] = "The test took too long and was stopped. Please try again."
+        test["ending"] = "too-long"
     except Exception as error:
         # Details stay in the terminal because they may contain account information.
         print("Test failed:", type(error).__name__, "-", error)
-        test["error"] = "The test could not finish. Please try again in a minute."
+        test["ending"] = "error"
     finally:
+        if not test["report"] and not test["ending"]:
+            test["ending"] = "error"  # whatever happens, people are told that it ended
         last_checks[person] = time.monotonic()
         if ai_used:
             last_tests[person] = last_checks[person]
@@ -250,23 +249,9 @@ def find_recording(site, persona):
     return folder if read_test(folder) else None
 
 
-def language():
-    """The language asked for, or the one this browser used last."""
-    asked = request.args.get("lang") or request.cookies.get("lang")
-    return asked if asked in LANGUAGES else "en"
-
-
 def say(status=200, message="", **more):
-    """An answer with a message, in the visitor's language."""
-    return jsonify(message=translate(message, language()), **more), status
-
-
-def show_page(template, status=200, **values):
-    lang = language()
-    page = make_response(render_template(template, lang=lang, languages=LANGUAGES, t=partial(t, lang=lang),
-                                         words=HINDI if lang == "hi" else {}, labels=LABELS, **values), status)
-    page.set_cookie("lang", lang, max_age=365 * 24 * 3600, samesite="Lax")
-    return page
+    """An answer with a message for the visitor."""
+    return jsonify(message=message, **more), status
 
 
 @app.before_request
@@ -288,8 +273,8 @@ def keep_private(answer):
 def home():
     recorded = {who: {site: find_recording(site, who) is not None for site in EXAMPLES} for who in PERSONAS}
     any_recorded = any(any(sites.values()) for sites in recorded.values())
-    return show_page("index.html", tasks=TASKS, recorded=recorded, any_recorded=any_recorded,
-                     paste_limit=PASTE_LIMIT, keep_days=saved.KEEP_DAYS)
+    return render_template("index.html", tasks=TASKS, recorded=recorded, any_recorded=any_recorded, labels=LABELS,
+                           paste_limit=PASTE_LIMIT, keep_days=saved.KEEP_DAYS)
 
 
 @app.post("/test")
@@ -347,7 +332,7 @@ def start_test():
         "id": current["id"] + 1, "running": True, "site": site, "title": title, "task": task,
         "persona": persona, "limit": PERSONAS[persona]["limit"],
         "real_site": site not in EXAMPLES, "steps": [], "report": None, "error": None, "report_key": None,
-        "stopping": False, "stopped": False, "saved": None, "save_error": None,
+        "ending": None, "stopping": False, "saved": None, "save_error": None,
     }
     tests[token] = entry = {"test": current, "pictures": {}, "key": key, "token": token}
     while len(tests) > KEEP_TESTS:
@@ -374,7 +359,7 @@ def stop_test():
 
 def shown_as(test, pictures, report_key, **more):
     """A finished or running test, ready for the page to play."""
-    return {**present(test, language()), "pictures": pictures, "report_key": report_key, **more}
+    return {**present(test), "pictures": pictures, "report_key": report_key, **more}
 
 
 @app.get("/status")
@@ -384,12 +369,10 @@ def status():
     entry = next((entry for entry in list(tests.values()) if entry["test"]["id"] == number), None)
     if not entry or not hmac.compare_digest(entry["key"].encode(), key.encode()):
         return jsonify(mine=False, running=current["running"])
-    test, lang = entry["test"], language()
+    test = entry["test"]
     return jsonify(shown_as(
         test, f"/picture/{entry['token']}", test["report_key"], mine=True, id=test["id"], running=test["running"],
-        stopped=test["stopped"], error=translate(test["error"], lang),
-        saved=test["saved"] and {**test["saved"], "until": translate_date(test["saved"]["until"], lang)},
-        save_error=translate(test["save_error"], lang)))
+        saved=test["saved"], save_error=test["save_error"]))
 
 
 @app.get("/picture/<token>/<int:step>.jpg")
@@ -426,9 +409,9 @@ def file_name(test, ending):
 def report_page(name):
     test = saved.load(name)
     if not test:
-        return show_page("gone.html", 404, keep_days=saved.KEEP_DAYS)
-    return show_page("report.html", test=shown_as(
-        test, f"/report/{name}", f"saved-{name}", saved={"id": name, "until": translate_date(test["expires_on"], language())}))
+        return render_template("gone.html", keep_days=saved.KEEP_DAYS), 404
+    return render_template("report.html", test=shown_as(
+        test, f"/report/{name}", f"saved-{name}", saved={"id": name, "until": test["expires_on"]}))
 
 
 @app.get("/report/<name>/<int:step>.jpg")
@@ -449,12 +432,10 @@ def delete_report(name):
 @app.get("/report/<name>/replay.html")
 def replay(name):
     folder, test = saved_test(name)
-    lang = language()
-    shown = present(test, lang)
+    shown = present(test)
     images = [base64.b64encode((folder / f"{n}.jpg").read_bytes()).decode()
               if (folder / f"{n}.jpg").exists() else None for n in range(1, len(shown["steps"]) + 1)]
-    page = make_response(render_template("replay.html", lang=lang, t=partial(t, lang=lang), test=shown,
-                                         report=shown["report"], images=images))
+    page = make_response(render_template("replay.html", test=shown, report=shown["report"], images=images))
     page.headers["Content-Disposition"] = f'attachment; filename="{file_name(test, "html")}"'
     return page
 
@@ -463,18 +444,17 @@ def replay(name):
 def video_state(name):
     """POST starts making the video; GET says how it is going."""
     folder, test = saved_test(name)
-    target = folder / f"video-{language()}.mp4"
-    state = video.start(test, folder, language(), target) if request.method == "POST" else video.state(target)
+    state = video.start(test, folder) if request.method == "POST" else video.state(folder)
     if state == "busy":
         return say(429, "Another video is being made. Please try again in a minute.")
-    return jsonify(state=state)
+    return jsonify(state=state, silent=video.why_silent(folder) if state == "ready" else None)
 
 
 @app.get("/report/<name>/video.mp4")
 def video_file(name):
     folder, test = saved_test(name)
-    target = folder / f"video-{language()}.mp4"
-    if not target.exists():
+    target = video.best(folder)
+    if not target:
         abort(404)
     return send_file(target, mimetype="video/mp4", as_attachment=True, download_name=file_name(test, "mp4"))
 
@@ -486,7 +466,7 @@ def chat_so_far():
         return say(404, "This report is no longer available. Run the test again to ask about it.")
     history = chats.get((request.remote_addr, key), [])
     return jsonify(history=history, left=ASK_LIMIT - len(history),
-                   quick=[t(question, language()) for question in QUICK_QUESTIONS])
+                   quick=QUICK_QUESTIONS)
 
 
 @app.post("/ask")
@@ -513,7 +493,7 @@ def ask_about_report():
     if refusal:
         return say(429, refusal, left=ASK_LIMIT - len(history))
     try:
-        question, reply = answer(test, history, choice.get("question"), language())
+        question, reply = answer(test, history, choice.get("question"))
     except AskError as error:
         return say(400, str(error), left=ASK_LIMIT - len(history))
     finally:

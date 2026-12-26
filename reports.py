@@ -1,9 +1,10 @@
-"""Turns a test into the words people see, in English or Hindi.
+"""Turns a test into the words people see.
 
 The web page, the video, the offline replay and the chat all use these words, so they
-always agree. Tests are kept in English and translated when they are shown.
+always agree.
 """
-from words import t, translate, translate_action, translate_date, translate_heard
+from endings import why_it_ended
+from unseen import REASONS
 
 LABELS = {"screen-reader": "Screen reader", "keyboard": "Keyboard only", "low-vision": "Low vision"}
 VERDICTS = {
@@ -18,8 +19,7 @@ NONE_FOUND = {
     "low-vision": "All the text we could measure was dark enough, nothing made the page scroll sideways, "
                   "and no text was cut off or overlapping.",
 }
-LIMITS = {"steps": "It stopped at our step limit, so more time might have helped.",
-          "time": "It stopped at our 3-minute limit, so more time might have helped."}
+SHOWN = 8  # places listed on one problem card, and problems listed for one place
 
 
 def persona_of(test):
@@ -27,68 +27,54 @@ def persona_of(test):
 
 
 def verdict(test):
-    """The headline of the results, in English."""
+    """The headline of the results."""
     persona, done = persona_of(test), bool(test["report"]["done"])
     if persona in VERDICTS:
+        if done and test["report"].get("ended") == "steps":
+            return "No problems for a keyboard-only visitor in the part we checked"
         return VERDICTS[persona][0 if done else 1]
     result = f"blind visitor {'could' if done else 'could not'} finish this task"
     return f"The AI reports that a {result}" if test.get("real_site") else f"A {result}"
 
 
-def present_step(step, number, lang="en"):
+def present_step(step, number):
     """One step as people read it: line is what happened, spoken is what Listen reads out."""
-    shown = {"picture": step.get("picture", False), "box": step.get("box"), "problem": bool(step.get("problem"))}
+    shown = {"picture": step.get("picture", False), "box": step.get("box"), "problem": bool(step.get("problem")),
+             "note": ""}
     if "heard" in step:
-        shown["spoken"] = translate_heard(step["heard"], lang)
-        shown["spoken_en"] = step["heard"]  # for computers without a Hindi voice
-        shown["line"] = t("{action}, heard “{heard}”", lang,
-                          action=translate_action(step["action"], lang), heard=shown["spoken"])
+        shown["spoken"] = step["heard"]
+        shown["line"] = f"{step['action']}, heard “{step['heard']}”"
     else:
-        shown["line"] = translate(step["text"], lang)
+        shown["line"] = step["text"]
+    if step.get("unseen") in REASONS:
+        shown["box"] = None
+        shown["note"] = f"Nothing is outlined, because this item can’t be seen: {REASONS[step['unseen']]}."
     if step.get("alt"):
-        shown["alt"] = translate(step["alt"], lang)
-    elif step.get("box"):
-        shown["alt"] = t("The page after step {n}. A pink outline marks the item described in this step.",
-                         lang, n=number)
+        shown["alt"] = step["alt"]
+    elif shown["box"]:
+        shown["alt"] = f"The page after step {number}. A pink outline marks the item described in this step."
     else:
-        shown["alt"] = t("The page after step {n}", lang, n=number)
+        shown["alt"] = f"The page after step {number}. {shown['note']}".strip()
     return shown
 
 
-def _story(test, steps, lang):
-    """In Hindi, the AI's own English summary gives way to one made from the steps."""
-    if persona_of(test) != "screen-reader" or lang == "en":
-        return translate(test["report"]["story"], lang)
-    last = next((step for step in reversed(test["steps"]) if ". Message: " in step["heard"]), None)
-    heard = last["heard"].partition(". Message: ")[2] if last else None
-    if heard:
-        heard = translate(heard, lang)
-    elif steps:
-        heard = steps[-1]["spoken"]
-    return t("The AI took {n} steps. The last thing it heard was “{heard}”.", lang, n=len(steps), heard=heard or "")
-
-
-def _source(test, lang):
+def _source(test):
     """How we know the result, and anything that may have changed it."""
     report = test["report"]
-    parts = []
     if report.get("checked_by"):
-        parts.append(report["checked_by"])
+        parts = [report["checked_by"]]
+    elif test.get("site") == "paste":
+        parts = ["On your own page we can’t confirm the result with code, so treat it as the AI’s opinion."]
+    elif test.get("real_site"):
+        parts = ["On a real website we can’t confirm the result with code, so treat it as the AI’s opinion."]
     else:
-        if not report["done"] and report.get("ended") in LIMITS:
-            parts.append(LIMITS[report["ended"]])
-        if test.get("site") == "paste":
-            parts.append("On your own page we can’t confirm the result with code, so treat it as the AI’s opinion.")
-        elif test.get("real_site"):
-            parts.append("On a real website we can’t confirm the result with code, so treat it as the AI’s opinion.")
-        else:
-            parts.append("Confirmed by code: we checked whether the example page received the request.")
+        parts = ["Confirmed by code: we checked whether the example page received the request."]
     if report.get("note"):
         parts.append(report["note"])
-    return " ".join(translate(part, lang) for part in parts)
+    return " ".join(parts)
 
 
-def _caption(test, steps, lang):
+def _caption(test, steps):
     """The words under the picture beside the verdict."""
     report, number = test["report"], test["report"].get("key_step") or 0
     if not 1 <= number <= len(steps):
@@ -96,59 +82,74 @@ def _caption(test, steps, lang):
     if persona_of(test) == "screen-reader":
         where = ("Where it finished" if report["done"] else
                  "Where it got stuck" if report.get("key_step_is_alert") else "Where it stopped")
-        return t(where + ", step {n}: heard “{heard}”", lang, n=number, heard=steps[number - 1]["spoken"])
+        return f"{where}, step {number}: heard “{steps[number - 1]['spoken']}”"
     if report.get("key_label"):
-        return translate(report["key_label"], lang)
+        return report["key_label"]
     which = "The first problem" if report.get("key_step_is_alert") else "The last step"
-    return t(which + ", step {n}: {line}", lang, n=number, line=steps[number - 1]["line"])
+    return f"{which}, step {number}: {steps[number - 1]['line']}"
 
 
-def _groups(groups, lang):
-    return [{**group, "title": translate(group["title"], lang), "why": translate(group["why"], lang),
-             "how": translate(group["how"], lang),
-             "items": [{"problem": translate(item["problem"], lang), "html": item.get("html"),
-                        "fixed_html": item.get("fixed_html")} for item in group["items"]]}
-            for group in groups]
+def _group(group):
+    """The same parts for every visitor: why it matters, how to fix it, and each place with its code."""
+    how, places, more = group["how"], {}, 0
+    if group.get("fix_code"):  # tests saved before every place had its own repair
+        how = how.rstrip(":") + "."
+    for item in group["items"]:
+        code = item.get("html"), item.get("fixed_html") or group.get("fix_code")
+        if not all(code):
+            code = None, None
+        # Places repaired by the same change share one Before and After.
+        place = places.setdefault(code, {"html": code[0], "fixed_html": code[1], "problems": []})
+        place["problems"].append(item["problem"])
+    shown = list(places.values())[:SHOWN]
+    for place in shown:
+        more += len(place["problems"][SHOWN:])
+        place["problems"] = place["problems"][:SHOWN]
+    more += sum(len(place["problems"]) for place in list(places.values())[SHOWN:])
+    return {"kind": group["kind"], "title": group["title"], "why": group["why"], "how": how, "places": shown, "more": more}
 
 
-def present_report(test, steps, lang="en"):
+def present_report(test, steps):
     report, persona = test["report"], persona_of(test)
     first_page = test.get("real_site") and test.get("site") != "paste"
     where = "on the first page" if first_page else "on this page"
     groups = report.get("groups")
     if groups is None:
         title = "We couldn’t check this page’s code"
-        note = ["The page took too long to check, so there is no problem list this time."]
+        note = "The page took too long to check, so there is no problem list this time."
     elif groups:
-        title, note = "What to fix", [f"Found {where} by code, not by the AI."]
+        title, note = "What to fix", f"Found {where} by code, not by the AI."
     else:
         title = "No problems found by the code check"
-        note = [NONE_FOUND.get(persona, f"We found no unnamed buttons, links or text boxes {where}, "
-                                        "and nothing that needs a mouse."),
-                "Other kinds of problems are still possible."]
+        note = NONE_FOUND.get(persona, f"We found no unnamed buttons, links or text boxes {where}, "
+                                       "and nothing that needs a mouse.")
+        if report.get("ended") == "steps" and persona == "keyboard":
+            note = "We found no problems in the part of the page we checked."
+        note += " Other kinds of problems are still possible."
     return {
         "done": bool(report["done"]),
-        "verdict": t(verdict(test), lang),
-        "story": _story(test, steps, lang),
-        "source": _source(test, lang),
+        "verdict": verdict(test),
+        "story": report["story"],
+        "source": _source(test),
         "key_step": report.get("key_step"),
-        "caption": _caption(test, steps, lang),
-        "problems_title": t(title, lang),
-        "problems_note": " ".join(t(part, lang) for part in note),
-        "groups": _groups(groups or [], lang),
+        "caption": _caption(test, steps),
+        "problems_title": title,
+        "problems_note": note,
+        "groups": [_group(group) for group in groups or []],
     }
 
 
-def present(test, lang="en"):
-    """Everything the page needs to show a test, running or finished, in one language."""
-    steps = [present_step(step, number, lang) for number, step in enumerate(test["steps"], 1)]
+def present(test):
+    """Everything the page needs to show a test, running or finished."""
+    steps = [present_step(step, number) for number, step in enumerate(test["steps"], 1)]
     persona = persona_of(test)
     shown = {
-        "persona": persona, "who": t(LABELS[persona], lang), "site": test.get("site"),
+        "persona": persona, "who": LABELS[persona], "site": test.get("site"),
         "limit": test["limit"] if "limit" in test else 40,  # recorded before tests had their own limit
-        "title": translate(test["title"], lang), "task": translate(test["task"], lang), "steps": steps,
-        "report": present_report(test, steps, lang) if test.get("report") else None,
+        "title": test["title"], "task": test["task"], "steps": steps,
+        "report": present_report(test, steps) if test.get("report") else None,
+        "ending": why_it_ended(test),
     }
     if test.get("recorded_on"):
-        shown["recorded_on"] = translate_date(test["recorded_on"], lang)
+        shown["recorded_on"] = test["recorded_on"]
     return shown

@@ -15,27 +15,27 @@ Open Door is like a crash-test dummy for websites. An AI uses the page the way a
 
 You can also test the page for two more visitors, using plain code and no AI:
 
-- **Keyboard only:** Open Door presses Tab through the page and takes a picture at every step. It checks that everything clickable can be reached, that you can always see where the keyboard is, that the keyboard never gets stuck in a loop, and that the order follows the page from top to bottom.
+- **Keyboard only:** Open Door presses Tab through the page and takes a picture at every step. It checks that everything clickable can be reached, that the keyboard never lands on something you can't see (such as a link behind a pop-up), that you can always see where it is, that the keyboard never gets stuck in a loop, and that the order follows the page from top to bottom.
 - **Low vision:** Open Door views the page at 200% zoom, and again 320 pixels wide (the WCAG reflow test). It checks that text has enough contrast for WCAG AA (4.5 to 1, or 3 to 1 for large text), that nothing makes the page scroll sideways, and that no text is cut off or overlapping.
 
 ## How it works
 
 1. **Choose a website and a visitor.** Use our example blanket charity, paste a link to a public website, or paste your own page's HTML. Then choose a screen reader user (with a task for the AI), a keyboard-only visitor or a visitor with low vision.
 2. **Watch the test as it happens.** You see the page on one side, and on the other what a blind visitor hears, each press of Tab and whether you could see where the keyboard landed, or each low vision check as it starts and what it found. The low vision test ends with the page at normal size and at 200% zoom side by side, with the problems outlined.
-3. **You see the result and what to fix.** Code checks, not the AI, find the problems, explain why they matter, and suggest a repair.
+3. **You see the result and what to fix.** Code checks, not the AI, find the problems, explain why they matter and how to fix them in plain words. "Show code" reveals the code before and after the repair. Open Door also says why the test ended (it finished, got stuck, hit a limit, ran out of AI quota or hit an error) and what to try next.
 4. **Ask about the report.** Choose "Ask about this report" next to the result to open a panel beside it. Ask questions in your own words, or choose "Explain this simply", "Which problem should I fix first?" or "Write an email to my web developer about these problems". Gemini answers using only that report, and says when something isn't covered.
 
 ![Diagram of one Open Door test. The visitor's browser connects to an Amazon EC2 server in Mumbai, where Nginx and Gunicorn run the Flask app. The app starts an AI agent built with Strands Agents. The agent asks Google Gemini which key to press next, then presses it in a hidden Chrome browser controlled by Playwright. Chrome opens the website being tested and reports what a screen reader would say. Separate code checks find unnamed buttons, unlabelled boxes and mouse-only controls, and suggest fixes.](docs/architecture.png)
 
-## Save, share and translate
+## Save and share
 
 Tick "Save this test" before you start, and the finished test gets its own link with:
 
-- **Download video:** a small MP4 with every step written as a caption. The server makes one video at a time.
+- **Download video:** a small MP4 with every step written as a caption and read aloud by a screen-reader-style voice. The voice is made offline by [eSpeak NG](https://github.com/espeak-ng/espeak-ng). If that isn't installed, the video is silent and Open Door says so. The server makes one video at a time.
 - **Download accessible replay:** one HTML file with the steps as text, described pictures and the results. It works offline with a screen reader.
 - **Delete:** shown only in the browser that saved the test.
 
-Any results can also be saved with **Download as PDF**. The interface, reports and chat work in **English and Hindi**. The translations are written in `words.py`, not made by AI.
+Any results can also be saved with **Download as PDF**.
 
 ## What it finds and fixes
 
@@ -44,6 +44,7 @@ Any results can also be saved with **Download as PDF**. The interface, reports a
 | Buttons and links with no name | Add a name that a screen reader can say |
 | Text boxes with no label | Connect a label to the box |
 | Controls that only work with a mouse | Make them work with a keyboard too |
+| The keyboard lands on something you can't see | Make it visible, or switch it off until it is needed |
 | No sign of where the keyboard is | Keep a clear focus outline |
 | Tab order that jumps around the page | Follow the page order; no tabindex above 0 |
 | Pale text that is hard to read | A close colour with enough contrast |
@@ -74,7 +75,7 @@ Open Door is a quick first check for these problems, not a full accessibility au
 - Pasted pages (up to 500 KB) follow the same rules as real websites and are never saved as recordings.
 - It refuses private and internal network addresses, including after a redirect.
 - The keyboard test only presses Tab, never Enter, so it opens and sends nothing.
-- It runs one test at a time, with up to 40 steps or 3 minutes for each.
+- It runs one test at a time, with up to 40 steps or 3 minutes for each AI test, and 80 presses of Tab for each keyboard test.
 - It allows 15 live AI tests a day in total, and each visitor waits 2 minutes between them. Keyboard and low vision tests don't use the AI, so they don't count; each visitor waits 20 seconds between them. Recorded tests don't count either.
 - Each visitor can ask 10 questions about each report, and the app allows 200 questions a day in total, counted apart from the live tests. Questions and AI tests share the same pause between Gemini requests.
 - When answering questions, Gemini gets only the report. Text that came from the tested website is kept in a separate block marked as data, and Gemini is told never to follow instructions inside it.
@@ -110,11 +111,18 @@ You need Python 3.12 or newer and a [Gemini API key](https://aistudio.google.com
    GEMINI_MODEL=gemini-3.1-flash-lite
    ```
 
-5. Run `python app.py` and open [http://127.0.0.1:5000](http://127.0.0.1:5000).
+5. To give downloaded videos a voice, install eSpeak NG (optional, free, and works offline):
+
+   - **Windows:** run `winget install --id eSpeak-NG.eSpeak-NG --source winget`, or download `espeak-ng.msi` from the [eSpeak NG releases page](https://github.com/espeak-ng/espeak-ng/releases) and run it.
+   - **Ubuntu:** run `sudo apt update`, then `sudo apt install espeak-ng`.
+
+   Restart Open Door afterwards. To check that it works on Ubuntu, run `espeak-ng "Hello" -w hello.wav`. On Windows, Open Door finds it in `C:\Program Files\eSpeak NG`, even if the command isn't found in your terminal.
+
+6. Run `python app.py` and open [http://127.0.0.1:5000](http://127.0.0.1:5000).
 
 To try the questions without using Gemini, start the app with `OPEN_DOOR_STAND_IN=1` and a scripted stand-in answers instead.
 
-Videos use `ffmpeg` if it is installed, or else the copy that comes with `imageio-ffmpeg`. On a Linux server, also install a Hindi font, or Hindi captions show empty boxes: `sudo apt install fonts-noto-core`.
+Videos use `ffmpeg` if it is installed, or else the copy that comes with `imageio-ffmpeg`.
 
 The demos under "Watch a recorded test" are in `featured/`. To change one, test one of our examples with "Save this test" ticked, choose it with `python pick_recording.py`, then commit `featured/`.
 

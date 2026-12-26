@@ -10,6 +10,7 @@ iframes, shadow DOM, and clickable areas that contain other controls.
 import asyncio
 import sys
 
+import unseen
 from safety import address_of, open_browser, open_page
 
 CLICK_EVENTS = {"click", "mousedown", "mouseup", "pointerdown", "pointerup"}
@@ -181,6 +182,7 @@ GROUPS = {
         "why": "The Tab key skips over them. Anyone using a keyboard or screen reader can’t choose them at all.",
         "how": "Turn them into real buttons, which work with a mouse, a keyboard and a screen reader.",
     },
+    "unseen": unseen.GROUP,  # noticed while the AI used the page
 }
 
 

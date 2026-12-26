@@ -3,7 +3,9 @@
 It opens a page, presses keys, and reports roughly what a screen reader
 would say. Screenshots are for people watching and are never given to the AI.
 """
+from pictures import look_and_snap
 from safety import address_of, finish_first, open_browser, open_page
+from unseen import REASONS, name_of, repair
 
 ALLOWED_KEYS = ["Tab", "Shift+Tab", "Enter", "Space", "ArrowDown", "ArrowUp"]
 SUCCESS_TEXT = "Request received"
@@ -19,13 +21,9 @@ FOCUSED = """(() => {
   return el;
 })()"""
 
-# The box is a share of the window, so it fits a screenshot of any size.
 DESCRIBE = """function () {
   const visible = selector => [...document.querySelectorAll(selector)]
     .filter(el => el.checkVisibility()).map(el => el.innerText.trim()).filter(Boolean).join(' ').slice(0, 300);
-  const r = this.getBoundingClientRect();
-  const left = Math.max(0, r.left), top = Math.max(0, r.top);
-  const right = Math.min(innerWidth, r.right), bottom = Math.min(innerHeight, r.bottom);
   const atTop = this === document.body || this === document.documentElement;
   const formBlocked = !!window.__formBlocked;
   window.__formBlocked = false;
@@ -34,10 +32,6 @@ DESCRIBE = """function () {
     title: document.title,
     alert: visible('[role=alert]'),
     status: visible('[role=status]'),
-    box: atTop || right <= left || bottom <= top ? null : {
-      left: left / innerWidth, top: top / innerHeight,
-      width: (right - left) / innerWidth, height: (bottom - top) / innerHeight,
-    },
   };
 }"""
 
@@ -49,6 +43,8 @@ class BlindfoldedBrowser:
         self.show = show
         self.on_step = on_step
         self.log = []
+        self.unseen = []  # problems: items the keyboard was on that can't be seen
+        self._name = ""
         self._last_messages = ""
         self._last_alert = ""
         self._new_tabs = []
@@ -100,19 +96,31 @@ class BlindfoldedBrowser:
         """Check the example page itself, so we never rely on the AI's word."""
         return SUCCESS_TEXT in await self.page.locator("#success").inner_text()
 
-    async def screenshot(self):
-        try:
-            return await self.page.screenshot(type="jpeg", quality=70, timeout=5000)
-        except Exception:
-            return None  # a missing picture should not end the test
-
     async def _record(self, action, may_navigate=False):
         await self._settle(may_navigate)
         step = {"action": action, **await self._listen()}
+        picture = await self._look(step)
         self.log.append(step)
         if self.on_step:
-            self.on_step(step, await self.screenshot())
+            self.on_step(step, picture)
         return step["heard"]
+
+    async def _look(self, step):
+        """Take a picture for people watching, and note where the item is or why it can't be seen."""
+        try:
+            element = await self.page.evaluate_handle(FOCUSED)
+        except Exception:
+            element = None  # the page is changing
+        picture, step["box"], unseen = await look_and_snap(self.page, element)
+        if unseen:
+            step["unseen"] = unseen
+            before, after = await repair(self.page, element)
+            if before not in [problem["html"] for problem in self.unseen]:
+                self.unseen.append({
+                    "kind": "unseen", "name": self._name, "html": before, "fixed_html": after,
+                    "problem": f"In step {len(self.log) + 1}, the keyboard landed on the {self._name}, but nobody can "
+                               f"see it: {REASONS[unseen]}."})
+        return picture
 
     async def _settle(self, may_navigate):
         if not self.real_site:
@@ -138,7 +146,7 @@ class BlindfoldedBrowser:
                 return await self._describe_focus()
             except Exception:  # the page changed while we were listening
                 await self.page.wait_for_timeout(700)
-        return {"heard": "The page is still loading.", "box": None, "alert": False, "landmark": "a loading page"}
+        return {"heard": "The page is still loading.", "alert": False, "landmark": "a loading page"}
 
     async def _describe_focus(self):
         # Ask Chrome for the accessibility info of the focused item.
@@ -151,6 +159,7 @@ class BlindfoldedBrowser:
         )
         page = reply["result"]["value"]
         node = tree["nodes"][0]
+        self._name = name_of(node)
         role = node.get("role", {}).get("value", "item")
         name = " ".join(node.get("name", {}).get("value", "").split())[:160]
         value = str(node.get("value", {}).get("value", "")).strip()[:160]
@@ -176,4 +185,4 @@ class BlindfoldedBrowser:
             landmark = "a message"
         new_alert = bool(page["alert"]) and page["alert"] != self._last_alert
         self._last_messages, self._last_alert = messages, page["alert"]
-        return {"heard": heard, "box": page["box"], "alert": new_alert, "landmark": landmark}
+        return {"heard": heard, "alert": new_alert, "landmark": landmark}

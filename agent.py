@@ -68,6 +68,10 @@ GOAL = "Request 2 blankets. Name: Asha. Deliver to: Sector 12 bus stop."
 class AIUnavailable(Exception):
     """The AI service failed, which says nothing about the website."""
 
+    def __init__(self, ending):
+        super().__init__(ending)
+        self.ending = ending  # "quota", "busy" or "ai-error", explained in reports.py
+
 
 def make_tools(browser, report):
     def out_of_steps(context):
@@ -179,10 +183,18 @@ class PacedGemini(GeminiModel):
             yield event
 
 
-def hit_usage_limit(error):
-    while error and not isinstance(error, ModelThrottledException):
+def why_ai_failed(error):
+    """Whether the AI's quota ran out, it was too busy, or something else went wrong."""
+    throttled = False
+    while error:
+        if getattr(error, "code", None) == 429 or getattr(error, "status", None) == "RESOURCE_EXHAUSTED":
+            return "quota"
+        # "Too busy" (error 503) arrives as throttling too, but it doesn't mean the quota is used up.
+        if getattr(error, "code", None) == 503 or getattr(error, "status", None) == "UNAVAILABLE":
+            return "busy"
+        throttled = throttled or isinstance(error, ModelThrottledException)
         error = error.__cause__ or error.__context__
-    return error is not None
+    return "quota" if throttled else "ai-error"
 
 
 def choose_model():
@@ -207,7 +219,7 @@ def print_step(step, screenshot):
 async def run_test(page, goal=GOAL, real_site=False, show=False, model=None, on_step=print_step):
     """Test one page. Returns everything the results screen will need."""
     deadline = time.monotonic() + MAX_SECONDS
-    report = {"outcome": "stuck", "explanation": None, "ended": "finished"}
+    report = {"outcome": None, "explanation": None, "ended": "finished"}
     model = model or choose_model()
     async with BlindfoldedBrowser(page, show=show, on_step=on_step, real_site=real_site) as browser:
         checking = asyncio.create_task(find_problems(page, real_site=real_site))
@@ -224,32 +236,34 @@ async def run_test(page, goal=GOAL, real_site=False, show=False, model=None, on_
             start = f"Your goal: {goal} You are at the top of the page: {await browser.page.title()}"
             try:
                 await asyncio.wait_for(agent.invoke_async(start), max(1, deadline - time.monotonic()))
-            except asyncio.TimeoutError:
+            except asyncio.TimeoutError as error:
+                if time.monotonic() < deadline - 1:  # the AI's own request timed out, not the test
+                    raise AIUnavailable("ai-error") from error
                 report["ended"] = "time"
             except Exception as error:
-                if hit_usage_limit(error):
-                    raise AIUnavailable("The AI service has reached its usage limit, so the test stopped early. "
-                                        "This says nothing about the website. Please try again later.") from error
-                raise AIUnavailable("The AI service stopped answering, so the test stopped early. "
-                                    "This says nothing about the website. Please try again in a minute.") from error
+                raise AIUnavailable(why_ai_failed(error)) from error
             # Only the example pages can prove that the task was done.
             report["succeeded"] = None if real_site else await browser.succeeded()
             report["steps"] = browser.log
             try:
-                report["problems"] = await asyncio.wait_for(checking, 30)
+                report["problems"] = await asyncio.wait_for(checking, 30) + browser.unseen
             except Exception as error:
                 print("Page check failed:", type(error).__name__)
                 report["problems"] = None
         finally:
             checking.cancel()
             await asyncio.gather(checking, return_exceptions=True)  # let its browser close
+    outcome = (report["outcome"] or "").strip().lower()
     if real_site:
-        done = report["outcome"].strip().lower() == "done"
+        done = outcome == "done"
         ending = "the AI finished the task" if done else "the AI did not finish the task"
     else:
         done = report["succeeded"]
         ending = "the request was sent" if done else "the request was not sent"
     report["done"] = done
+    if report["ended"] == "finished" and not done:
+        # It said it was stuck, thought it had finished, or fell silent without saying either.
+        report["ended"] = "mistaken" if outcome == "done" else "stuck" if outcome else "silent"
     # The AI's own account often contradicts its steps.
     if not report["succeeded"] or not report["explanation"]:
         report["explanation"] = await summarize(model, goal, report["steps"], ending)

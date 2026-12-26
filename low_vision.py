@@ -18,7 +18,7 @@ from contextlib import asynccontextmanager
 
 from checks import group_problems
 from keyboard import REVEAL
-from pictures import BOX, snapshot
+from pictures import LOOK_AT, look_and_snap, snapshot
 from safety import address_of, is_ours, open_browser, open_page
 
 SHOWN_PER_KIND = 5  # problems that also get their own step in the split view
@@ -41,10 +41,10 @@ NORMAL = {"name": "at normal size", "viewport": {"width": 1280, "height": 800}, 
 # Finds the elements with problems again by their place in the page, brings the
 # first into view, and returns the outline boxes of those on the screen.
 OUTLINES = """paths => {
-  const box = """ + BOX + """;
+  const look = """ + LOOK_AT + """;
   const found = paths.map(p => p === 'body' ? document.body : document.querySelector('body > ' + p)).filter(Boolean);
   if (found[0]) found[0].scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
-  return found.map(box).filter(Boolean);
+  return found.map(el => look(el).box).filter(Boolean);
 }"""
 
 # Run in stages, so each can be reported as it starts: part is 'count', 'contrast' or 'layout'.
@@ -183,6 +183,67 @@ LOOK = r"""part => {
     return {contrast, pictures};
   }
 
+  // ---- The CSS behind each layout problem, as it is and repaired ----
+  // The value written in the page's styles, or '' if there is none we may read.
+  const written = (el, name) => {
+    let value = el.style.getPropertyValue(name);
+    if (value) return value;
+    const search = rules => {
+      for (const rule of rules) {
+        if (rule.selectorText) {
+          try { if (el.matches(rule.selectorText)) value = rule.style.getPropertyValue(name) || value; } catch {}
+        } else if (rule.cssRules && (!rule.media || matchMedia(rule.media.mediaText).matches)) search(rule.cssRules);
+      }
+    };
+    for (const sheet of document.styleSheets) try { search(sheet.cssRules); } catch {}  // another site's styles
+    return value;
+  };
+  const css = (el, lines) => `${selector(el)} {\n${lines.map(line => `  ${line};`).join('\n')}\n}`;
+  const now = (el, name) => written(el, name) || getComputedStyle(el).getPropertyValue(name);
+  const fixedSize = value => /^[\d.]+(px|r?em|pt|cm|in|ch|vw)$/.test(value) && parseFloat(value) > 0;
+
+  const repairWide = el => {
+    const parts = [el, ...[...el.querySelectorAll('*')].slice(0, 200).filter(e => !e.matches(SKIP) && sticksOut(e))];
+    for (const e of parts) {
+      const before = [], after = [];
+      const width = written(e, 'width'), least = written(e, 'min-width'), wrap = getComputedStyle(e).whiteSpace;
+      if (fixedSize(width)) { before.push(`width: ${width}`); after.push('width: 100%', `max-width: ${width}`); }
+      if (fixedSize(least)) { before.push(`min-width: ${least}`); after.push('min-width: 0'); }
+      if (['nowrap', 'pre'].includes(wrap)) { before.push(`white-space: ${wrap}`); after.push('white-space: normal'); }
+      if (before.length) return [css(e, before), css(e, [...after, 'overflow-wrap: anywhere'])];
+    }
+    return [css(el, [`width: ${getComputedStyle(el).width}`]), css(el, ['max-width: 100%', 'overflow-wrap: anywhere'])];
+  };
+  const repairClipped = (el, cutY) => {
+    const s = getComputedStyle(el), before = [`overflow: ${s.overflow}`], after = ['overflow: visible'];
+    if (cutY) {
+      const most = written(el, 'max-height'), height = fixedSize(most) ? most : now(el, 'height');
+      before.push(`${fixedSize(most) ? 'max-height' : 'height'}: ${height}`);
+      after.push(...(fixedSize(most) ? ['max-height: none'] : ['height: auto', `min-height: ${height}`]));
+    }
+    if (s.whiteSpace === 'nowrap') { before.push('white-space: nowrap'); after.push('white-space: normal'); }
+    return [css(el, before), css(el, after)];
+  };
+  const repairOverlap = (one, two) => {
+    for (const [start, other] of [[one, two], [two, one]])
+      for (let e = start; e && !e.contains(other); e = e.parentElement) {
+        const s = getComputedStyle(e), before = [], after = [];
+        if (s.position !== 'static') {
+          before.push(`position: ${s.position}`);
+          for (const side of ['top', 'right', 'bottom', 'left']) {
+            const value = written(e, side);
+            if (value && value !== 'auto') before.push(`${side}: ${value}`);
+          }
+          after.push('position: static');
+        }
+        for (const side of ['margin-top', 'margin-bottom', 'margin-left', 'margin-right'])
+          if (parseFloat(s.getPropertyValue(side)) < 0) { before.push(`${side}: ${now(e, side)}`); after.push(`${side}: 0`); }
+        if (fixedSize(written(e, 'height'))) { before.push(`height: ${written(e, 'height')}`); after.push('height: auto'); }
+        if (before.length) return [css(e, before), css(e, after)];
+      }
+    return [css(one, [`line-height: ${now(one, 'line-height')}`]), css(one, ['height: auto', 'line-height: 1.5'])];
+  };
+
   // ---- Sideways scrolling ----
   const width = document.documentElement.clientWidth;
   const pageWidth = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
@@ -203,7 +264,8 @@ LOOK = r"""part => {
         if (s.position === 'fixed' || (up !== el && s.overflowX !== 'visible')) { excused = true; break; }
       }
       if (excused) continue;
-      wide.push({...about(el), text: short(el.innerText), right: Math.round(r.right + scrollX)});
+      wide.push({...about(el), text: short(el.innerText), right: Math.round(r.right + scrollX),
+                 css: repairWide(el)});
     }
   }
 
@@ -229,7 +291,7 @@ LOOK = r"""part => {
       const cutX = cutsX && ((u.right > box.right + 3 && u.left < box.right - 3) ||
                              (u.left < box.left - 3 && u.right > box.left + 3));
       if (cutX || cutY) {
-        clipped.push({...about(el), text: short(el.innerText || t.node.data)});
+        clipped.push({...about(el), text: short(el.innerText || t.node.data), css: repairClipped(el, cutY)});
         break;
       }
     }
@@ -260,7 +322,8 @@ LOOK = r"""part => {
       const key = [A.i, B.i].sort().join();
       if (pairs.has(key)) continue;
       pairs.add(key);
-      overlaps.push({...about(ta.el), text: short(ta.node.data), other: short(tb.node.data), otherId: keep(tb.el)});
+      overlaps.push({...about(ta.el), text: short(ta.node.data), other: short(tb.node.data), otherId: keep(tb.el),
+                     css: repairOverlap(ta.el, tb.el)});
     }
   }
   return {width, pageWidth, wide, clipped, overlaps};
@@ -439,8 +502,8 @@ async def check_low_vision(page_path, real_site=False, on_step=None, pace=0):
             shown[kind] = shown.get(kind, 0) + 1
             if shown[kind] <= SHOWN_PER_KIND:
                 element = await page.evaluate_handle("i => window.__lv.items[i]", item["id"])
-                picture, box = await snapshot(page, element, scroll=True)
-                await add_step(f"Problem: {sentence}", True, picture, box)
+                picture, box, unseen = await look_and_snap(page, element, scroll=True)
+                await add_step(f"Problem: {sentence}", True, picture, box, **({"unseen": unseen} if unseen else {}))
             else:
                 problems[-1]["step"] = None
         for kind, count in shown.items():
@@ -480,13 +543,13 @@ async def check_low_vision(page_path, real_site=False, on_step=None, pace=0):
                         what = f"The box starting “{item['text']}”" if item["text"] else f"A {item['tag']} element"
                         new += fresh("sideways", item, f"{what} reaches {item['right']} pixels across, but the page "
                                                        f"is only {seen['width']} pixels wide, so people must scroll "
-                                                       f"sideways.")
+                                                       f"sideways.", *item["css"])
                     for item in seen["clipped"]:
                         new += fresh("clipped", item, f"“{item['text']}” is cut off {view['name']}: its box is too "
-                                                      f"small for the words.")
+                                                      f"small for the words.", *item["css"])
                     for item in seen["overlaps"]:
                         new += fresh("overlap", item, f"“{item['text']}” and “{item['other']}” are drawn on top of "
-                                                      f"each other {view['name']}.")
+                                                      f"each other {view['name']}.", *item["css"])
                     if seen["pageWidth"] > seen["width"] + 1:
                         await add_step(f"Problem: the page is {seen['pageWidth']} pixels wide but the screen is "
                                        f"{seen['width']}, so people must scroll sideways.", True)
