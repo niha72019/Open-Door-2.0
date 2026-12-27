@@ -215,6 +215,7 @@ def describe(report):
         "done": bool(report["done"]),
         "ended": report["ended"],
         "stuck_on": report["stuck_on"],
+        "tried_all": report["tried_all"],
         "story": report["explanation"],
         "key_step": key_step,
         "key_step_is_alert": key_step in alerts,

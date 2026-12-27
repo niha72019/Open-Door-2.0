@@ -29,7 +29,9 @@ DESCRIBE = """function () {
   const formBlocked = !!window.__formBlocked;
   window.__formBlocked = false;
   // Two items can sound the same, so each gets a number, never used again on the next page.
-  // reachable: the number of every item Tab can go to.
+  // reachable: the number of every item Tab can go to. pressable: which of them are buttons and links.
+  const BUTTONS = 'button, summary, input[type=button], input[type=submit], input[type=reset], input[type=image], [role=button]';
+  const LINKS = 'a[href], area[href], [role=link]';
   const known = window.__odNumbers ||= {of: new WeakMap(), next: Math.floor(Math.random() * 1e12)};
   const number = el => known.of.get(el) || (known.of.set(el, known.next), known.next++);
   const canReach = el => {
@@ -41,9 +43,12 @@ DESCRIBE = """function () {
     return el === (group.find(other => other.checked) || group[0]);
   };
   const within = root => [...root.querySelectorAll('*')]
-    .flatMap(el => [...(canReach(el) ? [number(el)] : []), ...(el.shadowRoot ? within(el.shadowRoot) : [])]);
+    .flatMap(el => [...(canReach(el) ? [el] : []), ...(el.shadowRoot ? within(el.shadowRoot) : [])]);
+  const reachable = within(document);
   return {
-    atTop, formBlocked, number: number(this), reachable: within(document),
+    atTop, formBlocked, number: number(this), reachable: reachable.map(number),
+    pressable: reachable.filter(el => el.matches(BUTTONS + ',' + LINKS))
+      .map(el => [number(el), el.matches(BUTTONS) ? 'button' : 'link']),
     title: document.title,
     alert: visible('[role=alert]'),
     status: visible('[role=status]'),
@@ -62,7 +67,7 @@ class BlindfoldedBrowser:
         self.circling = StuckDetector()
         self._name = ""
         self._item = None  # which item the keyboard is on, and how it sounds
-        self._reachable = []
+        self._reachable = self._pressable = ()
         self._last_messages = ""
         self._last_alert = ""
         self._new_tabs = []
@@ -117,7 +122,7 @@ class BlindfoldedBrowser:
     async def _record(self, action, may_navigate=False):
         await self._settle(may_navigate)
         step = {"action": action, **await self._listen()}
-        self.circling.hear(action, self._item, self._last_messages, self._reachable)
+        self.circling.hear(action, self._item, self._last_messages, self._reachable, self._pressable)
         picture = await self._look(step)
         self.log.append(step)
         if self.on_step:
@@ -195,7 +200,8 @@ class BlindfoldedBrowser:
             if value:
                 heard += f", contains '{value}'"
 
-        self._item, self._reachable = (page["number"], heard), page["reachable"]
+        self._item = (page["number"], heard)
+        self._reachable, self._pressable = page["reachable"], page["pressable"]
 
         # Alerts and status messages are read aloud when they change.
         messages = " ".join(filter(None, [page["alert"], page["status"]]))

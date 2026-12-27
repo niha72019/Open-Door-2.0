@@ -16,6 +16,9 @@ ENDINGS = {
                   "pressed Enter on an item or typed anything, even after two reminders. So Open Door ended the test, and "
                   "it isn’t certain that the task is impossible.",
                   "Run the test again, because the AI may act differently next time."),
+    "gave-up": ("The AI gave up too early", "It said it was stuck while there were still buttons and links it could reach and "
+                "hadn’t tried, and it didn’t go on when reminded. So it isn’t certain that the task is impossible.",
+                "Run the test again, because the AI may act differently next time."),
     "steps": ("The test hit the {limit}-step limit", "Every test stops after {limit} steps, so it isn’t certain that the "
               "task is impossible. More steps might have helped.",
               "Try a smaller task, or start from a page closer to the goal."),
@@ -40,6 +43,7 @@ ENDINGS = {
 # When our code ended the test because the AI was going in circles (see stuck.py).
 CIRCLES = ("{message} was still showing after the AI had gone through the whole page twice and heard nothing new, "
            "so Open Door ended the test.")
+TRIED_ALL = "The AI tried every button and link it could reach. "  # not known for tests saved before this rule
 # The same endings, for the tests made of plain code.
 FOR_CHECKS = {
     "stuck": ("The keyboard got stuck", "Tab stopped moving through the page, so the rest couldn’t be checked.",
@@ -77,6 +81,8 @@ def why_it_ended(test, quote=True):
         message = report["stuck_on"]
         message = message if len(message) <= 160 else message[:160].rstrip() + "…"
         text = CIRCLES.format(message=f"The message “{message}”" if quote else "A message on the page")
+    if kind == "stuck" and report and report.get("tried_all"):
+        text = TRIED_ALL + text
     if report and not report.get("groups"):  # there is no list of problems to point to
         next_step = next_step.replace("Fix the problems below, then test again.", "Then test again after any changes.")
     if kind == "site-error":

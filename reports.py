@@ -33,6 +33,8 @@ def verdict(test):
         if done and test["report"].get("ended") == "steps":
             return "No problems for a keyboard-only visitor in the part we checked"
         return VERDICTS[persona][0 if done else 1]
+    if test["report"].get("ended") == "gave-up" and not done:
+        return "The AI gave up too early, so we can’t say whether a blind visitor could finish this task"
     if test["report"].get("ended") == "exploring" and not done:
         return "The AI never tried the task, so we can’t say whether a blind visitor could finish it"
     result = f"blind visitor {'could' if done else 'could not'} finish this task"
