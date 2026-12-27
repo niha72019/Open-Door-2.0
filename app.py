@@ -20,7 +20,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 import saved
 import video
-from agent import GOAL, MAX_STEPS, AIUnavailable, gemini_wait, run_test
+from agent import GOAL, MAX_SECONDS, MAX_STEPS, AIUnavailable, gemini_wait, run_test
 from ask import ASK_LIMIT, QUICK_QUESTIONS, AskError, answer
 from checks import group_problems
 from keyboard import MAX_TABS, check_keyboard
@@ -47,7 +47,7 @@ PERSONAS = {
 FEATURED_NAMES = {featured_folder(site, persona).name for site in EXAMPLES for persona in PERSONAS}
 LIVE_PACE = 0.6  # seconds between steps of the code checks, so people watching can follow them
 KEEP_TESTS = 20  # newest tests kept in memory, so their owners can go on reading and asking
-TIME_LIMIT = 300  # seconds, so a silent AI service cannot block later tests
+TIME_LIMIT = MAX_SECONDS + 150  # with time to finish the page check and the summary; later tests can't be blocked for longer
 TESTS_PER_DAY = 15
 WAIT_SECONDS = 120  # for each visitor, counted from the end of their last test
 CHECK_WAIT_SECONDS = 20  # the same, for tests without the AI, which cost nothing to run
@@ -216,6 +216,8 @@ def describe(report):
         "ended": report["ended"],
         "stuck_on": report["stuck_on"],
         "tried_all": report["tried_all"],
+        "minutes": MAX_SECONDS // 60,
+        "ai": report["ai"],
         "story": report["explanation"],
         "key_step": key_step,
         "key_step_is_alert": key_step in alerts,

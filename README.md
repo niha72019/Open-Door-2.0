@@ -78,7 +78,8 @@ Open Door is a quick first check for these problems, not a full accessibility au
 - The AI stands in for a determined visitor, who tries everything before giving up. After each full trip through the page with nothing new tried, it is reminded how many reachable buttons and links are left. It gets only the number, never which ones or what they do.
 - If it goes through the page three times without ever trying anything, the test ends and the results say “The AI kept exploring without trying anything”.
 - An AI test ends as “stuck” only after every button and link the keyboard can reach has been tried. Then it ends when the same message is still showing after two more full trips with nothing new, or when the AI says it is stuck. Code decides this, not the AI, and the results say which message it was.
-- It runs one test at a time, with up to 40 steps or 3 minutes for each AI test, and 80 presses of Tab for each keyboard test.
+- It runs one test at a time, with up to 60 steps or 5 minutes for each AI test, and 80 presses of Tab for each keyboard test.
+- If a Gemini request takes more than 15 seconds or fails, it is cancelled and sent again after 2, then 4, then 8 seconds. If that doesn’t help, `GEMINI_FALLBACK_MODEL` takes over for the rest of the test. The results say which model was used. Retries keep the same pause between requests, and never count as extra tests.
 - It allows 15 live AI tests a day in total, and each visitor waits 2 minutes between them. Keyboard and low vision tests don't use the AI, so they don't count; each visitor waits 20 seconds between them. Recorded tests don't count either.
 - Each visitor can ask 10 questions about each report, and the app allows 200 questions a day in total, counted apart from the live tests. Questions and AI tests share the same pause between Gemini requests.
 - When answering questions, Gemini gets only the report. Text that came from the tested website is kept in a separate block marked as data, and Gemini is told never to follow instructions inside it.
@@ -112,7 +113,10 @@ You need Python 3.12 or newer and a [Gemini API key](https://aistudio.google.com
    ```
    GEMINI_API_KEY=your-key-here
    GEMINI_MODEL=gemini-3.1-flash-lite
+   GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
    ```
+
+   The fallback is optional. Without that line, it is `gemini-3.5-flash-lite`.
 
 5. To give downloaded videos a voice, install eSpeak NG (optional, free, and works offline):
 

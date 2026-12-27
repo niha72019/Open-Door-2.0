@@ -19,10 +19,12 @@ from strands.types.exceptions import ModelThrottledException
 
 from blindfold import BlindfoldedBrowser
 from checks import find_problems, print_problems
+from patient import REQUEST_SECONDS, PatientModel
 
-MAX_STEPS = 40
-MAX_SECONDS = 180
-AI_REPLY_SECONDS = 45
+MAX_STEPS = 60
+MAX_SECONDS = 300
+SUMMARY_SECONDS = 100  # enough for every retry and then the fallback model
+DEFAULT_GEMINI = "gemini-3.5-flash-lite"
 SECONDS_BETWEEN_REQUESTS = 4.2  # the free plan can allow as few as 15 a minute
 EXPLORING_TRIPS = 3  # trips through the page without ever trying anything; a reminder follows each one but the last
 GIVING_UP = 3  # times it can say it is stuck, without pressing a key in between, while there is more to try
@@ -211,10 +213,11 @@ def make_tools(browser, report, code):
 async def summarize(model, goal, steps, ending):
     """Tell the story of a test using only its recorded steps."""
     journey = "\n".join(f"{n}. {s['action']} -> heard: {s['heard']}" for n, s in enumerate(steps, 1))
-    agent = Agent(model=model, system_prompt=SUMMARY_INSTRUCTIONS, callback_handler=None)
+    agent = Agent(model=model, system_prompt=SUMMARY_INSTRUCTIONS, callback_handler=None,
+                  retry_strategy=retries_for(model))
     try:
         request = agent.invoke_async(f"Goal: {goal}\n\nSteps:\n{journey}\n\nResult: {ending}")
-        return str(await asyncio.wait_for(request, 40)).strip()
+        return str(await asyncio.wait_for(request, SUMMARY_SECONDS)).strip()
     except Exception as error:  # a failed summary should not lose the whole test
         print("No summary:", type(error).__name__)
         return f"The AI stopped after {len(steps)} steps. {ending[0].upper()}{ending[1:]}."
@@ -242,11 +245,9 @@ def gemini_wait():
     return max(0.0, _next_start - time.monotonic())
 
 
-class PacedGemini(GeminiModel):
-    async def stream(self, *args, **kwargs):
-        await asyncio.sleep(reserve_gemini_turn())
-        async for event in super().stream(*args, **kwargs):
-            yield event
+def retries_for(model):
+    """How Strands itself retries. PatientModel does its own, so there must be none on top of those."""
+    return ModelRetryStrategy(max_attempts=1 if isinstance(model, PatientModel) else 3, initial_delay=3)
 
 
 def why_ai_failed(error):
@@ -266,11 +267,13 @@ def why_ai_failed(error):
 def choose_model():
     gemini_key = os.getenv("GEMINI_API_KEY")
     if gemini_key:
-        return PacedGemini(
-            client_args={"api_key": gemini_key, "http_options": {"timeout": AI_REPLY_SECONDS * 1000}},
-            model_id=os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite",
+        names = [os.getenv("GEMINI_MODEL") or DEFAULT_GEMINI, os.getenv("GEMINI_FALLBACK_MODEL") or DEFAULT_GEMINI]
+        return PatientModel([(name, GeminiModel(
+            # PatientModel gives up first. This only makes sure that nothing is left waiting.
+            client_args={"api_key": gemini_key, "http_options": {"timeout": (REQUEST_SECONDS + 5) * 1000}},
+            model_id=name,
             params={"temperature": 0},
-        )
+        )) for name in dict.fromkeys(names)], pause=reserve_gemini_turn)
     return BedrockModel(
         model_id=os.getenv("MODEL_ID", "global.amazon.nova-2-lite-v1:0"),
         region_name=os.getenv("AWS_REGION", "us-east-1"),
@@ -286,10 +289,13 @@ async def run_test(page, goal=GOAL, real_site=False, show=False, model=None, on_
     """Test one page. Returns everything the results screen will need."""
     deadline = time.monotonic() + MAX_SECONDS
     report = {"outcome": None, "explanation": None, "ended": "finished", "stuck_on": None,
-              "tried_all": False}
+              "tried_all": False, "ai": None}
     model = model or choose_model()
     code = secrets.token_hex(4)  # so that a page can't fake a reminder
     async with BlindfoldedBrowser(page, show=show, on_step=on_step, real_site=real_site) as browser:
+        if isinstance(model, PatientModel):
+            report["ai"] = {"model": model.name, "fallback": None, "from_step": None}
+            model.on_switch = lambda: report["ai"].update(fallback=model.name, from_step=len(browser.log) + 1)
         checking = asyncio.create_task(find_problems(page, real_site=real_site))
         try:
             agent = Agent(
@@ -298,8 +304,7 @@ async def run_test(page, goal=GOAL, real_site=False, show=False, model=None, on_
                 tools=make_tools(browser, report, code),
                 tool_executor=SequentialToolExecutor(),
                 callback_handler=None,
-                # Long retries would use up the time limit and look like a failed website.
-                retry_strategy=ModelRetryStrategy(max_attempts=3, initial_delay=3),
+                retry_strategy=retries_for(model),
             )
             start = f"Your goal: {goal} You are at the top of the page: {await browser.page.title()}"
             try:

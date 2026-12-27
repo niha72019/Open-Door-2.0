@@ -62,6 +62,17 @@ def present_step(step, number):
     return shown
 
 
+def _which_ai(ai, steps):
+    """Which model was used, and what the fallback did if it had to take over."""
+    model, fallback, start = ai["model"], ai.get("fallback"), ai.get("from_step") or 1
+    if not fallback:
+        return f"AI model: {model}."
+    if start == 1:
+        return f"AI model: {fallback}. It did the whole test, because {model} wasn’t answering."
+    when = f"From step {start}" if start <= steps else "After the last step"
+    return f"AI models: {model}, then {fallback}. {when}, the second took over because the first stopped answering."
+
+
 def _source(test):
     """How we know the result, and anything that may have changed it."""
     report = test["report"]
@@ -73,6 +84,8 @@ def _source(test):
         parts = ["On a real website we can’t confirm the result with code, so treat it as the AI’s opinion."]
     else:
         parts = ["Confirmed by code: we checked whether the example page received the request."]
+    if report.get("ai"):
+        parts.append(_which_ai(report["ai"], len(test["steps"])))
     if report.get("note"):
         parts.append(report["note"])
     return " ".join(parts)

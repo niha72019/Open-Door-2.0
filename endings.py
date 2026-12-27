@@ -22,10 +22,10 @@ ENDINGS = {
     "steps": ("The test hit the {limit}-step limit", "Every test stops after {limit} steps, so it isn’t certain that the "
               "task is impossible. More steps might have helped.",
               "Try a smaller task, or start from a page closer to the goal."),
-    "time": ("The test hit the 3-minute time limit", "The AI was still working when its time ran out, so it isn’t certain "
+    "time": ("The test hit the {minutes}-minute time limit", "The AI was still working when its time ran out, so it isn’t certain "
              "that the task is impossible.", "Run it again, as the website or the AI may have been slow. You can also try "
              "a smaller task."),
-    "too-long": ("The test hit the 5-minute time limit", "It took too long, so it was stopped before there were results. "
+    "too-long": ("The test took too long", "It didn’t finish in time, so it was stopped before there were results. "
                  "The website may be slow or very large.", "Try again in a few minutes, or test a simpler page of the site."),
     "quota": ("The AI’s quota ran out", "Google Gemini has a limit on how much it can be used, and it was reached during "
               f"the test. {NOTHING_WRONG}", "Try again in a few minutes. If this happens again, today’s quota is used up, "
@@ -87,6 +87,7 @@ def why_it_ended(test, quote=True):
         next_step = next_step.replace("Fix the problems below, then test again.", "Then test again after any changes.")
     if kind == "site-error":
         text, next_step = test["error"], ""
-    # Only old recordings have no limit of their own, and theirs was 40.
-    return {"kind": kind, "title": title.format(limit=test.get("limit") or 40),
+    # Only old recordings have no limits of their own, and theirs were 40 steps and 3 minutes.
+    minutes = (report or {}).get("minutes") or 3
+    return {"kind": kind, "title": title.format(limit=test.get("limit") or 40, minutes=minutes),
             "text": text.format(limit=test.get("limit") or 40) if kind == "steps" else text, "next": next_step}
