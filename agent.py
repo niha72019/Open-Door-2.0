@@ -21,8 +21,8 @@ from blindfold import BlindfoldedBrowser
 from checks import find_problems, print_problems
 from patient import REQUEST_SECONDS, PatientModel
 
-MAX_STEPS = 60
-MAX_SECONDS = 300
+MAX_STEPS = 40
+MAX_SECONDS = 180
 SUMMARY_SECONDS = 100  # enough for every retry and then the fallback model
 DEFAULT_GEMINI = "gemini-3.5-flash-lite"
 SECONDS_BETWEEN_REQUESTS = 4.2  # the free plan can allow as few as 15 a minute
