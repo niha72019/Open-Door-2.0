@@ -75,6 +75,7 @@ Open Door is a quick first check for these problems, not a full accessibility au
 - Pasted pages (up to 500 KB) follow the same rules as real websites and are never saved as recordings.
 - It refuses private and internal network addresses, including after a redirect.
 - The keyboard test only presses Tab, never Enter, so it opens and sends nothing.
+- An AI test ends early as “stuck” when the same message is still showing after the keyboard has gone through the whole page twice with nothing new heard or tried. This is decided by code, not by the AI, and the results say which message it was.
 - It runs one test at a time, with up to 40 steps or 3 minutes for each AI test, and 80 presses of Tab for each keyboard test.
 - It allows 15 live AI tests a day in total, and each visitor waits 2 minutes between them. Keyboard and low vision tests don't use the AI, so they don't count; each visitor waits 20 seconds between them. Recorded tests don't count either.
 - Each visitor can ask 10 questions about each report, and the app allows 200 questions a day in total, counted apart from the live tests. Questions and AI tests share the same pause between Gemini requests.

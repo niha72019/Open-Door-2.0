@@ -33,6 +33,9 @@ ENDINGS = {
     "stopped": ("You stopped the test", "It ended early because you chose Stop test, so there are no results.",
                 "Start the test again when you’re ready."),
 }
+# When our code ended the test because the AI was going in circles (see stuck.py).
+CIRCLES = ("{message} was still showing after the AI had gone through the whole page twice and heard nothing new, "
+           "so Open Door ended the test.")
 # The same endings, for the tests made of plain code.
 FOR_CHECKS = {
     "stuck": ("The keyboard got stuck", "Tab stopped moving through the page, so the rest couldn’t be checked.",
@@ -43,8 +46,11 @@ FOR_CHECKS = {
 }
 
 
-def why_it_ended(test):
-    """{kind, title, text, next} for a test that is over, or None while it is running."""
+def why_it_ended(test, quote=True):
+    """{kind, title, text, next} for a test that is over, or None while it is running.
+
+    With quote=False, the text has only our own words and nothing that came from the website.
+    """
     report, persona = test.get("report"), test.get("persona") or "screen-reader"
     if report:
         kind = "finished" if report["done"] and persona == "screen-reader" else report.get("ended") or "finished"
@@ -63,6 +69,10 @@ def why_it_ended(test):
             text = "The AI finished the task."
         if report["done"] and not report.get("groups"):
             next_step = "There is nothing to fix from this test. Try another kind of visitor, or another page."
+    if kind == "stuck" and report.get("stuck_on"):
+        message = report["stuck_on"]
+        message = message if len(message) <= 160 else message[:160].rstrip() + "…"
+        text = CIRCLES.format(message=f"The message “{message}”" if quote else "A message on the page")
     if report and not report.get("groups"):  # there is no list of problems to point to
         next_step = next_step.replace("Fix the problems below, then test again.", "Then test again after any changes.")
     if kind == "site-error":

@@ -23,6 +23,7 @@ MAX_STEPS = 40
 MAX_SECONDS = 180
 AI_REPLY_SECONDS = 45
 SECONDS_BETWEEN_REQUESTS = 4.2  # the free plan can allow as few as 15 a minute
+STUCK = "Test ended: you went through the whole page twice and heard nothing new."
 MOVING_KEYS = ["Tab", "Shift+Tab", "ArrowDown", "ArrowUp"]
 
 INSTRUCTIONS = """You are testing a web page the way a blind person uses it.
@@ -74,11 +75,21 @@ class AIUnavailable(Exception):
 
 
 def make_tools(browser, report):
+    def end(context, why):
+        report["ended"] = why
+        context.invocation_state.setdefault("request_state", {})["stop_event_loop"] = True
+
     def out_of_steps(context):
         if len(browser.log) < MAX_STEPS:
             return False
-        report["ended"] = "steps"
-        context.invocation_state.setdefault("request_state", {})["stop_event_loop"] = True
+        end(context, "steps")
+        return True
+
+    def going_in_circles(context):
+        if not browser.circling.stuck_on:
+            return False
+        report["stuck_on"] = browser.circling.stuck_on
+        end(context, "stuck")
         return True
 
     @tool(context=True)
@@ -88,9 +99,12 @@ def make_tools(browser, report):
         Args:
             key: Tab, Shift+Tab, Enter, Space, ArrowDown or ArrowUp
         """
+        if going_in_circles(tool_context):
+            return STUCK
         if out_of_steps(tool_context):
             return "Out of steps."
-        return await browser.press(key)
+        heard = await browser.press(key)
+        return f"{heard}\n{STUCK}" if going_in_circles(tool_context) else heard
 
     @tool(context=True)
     async def move_many(key: str, times: int, tool_context: ToolContext) -> str:
@@ -106,10 +120,16 @@ def make_tools(browser, report):
             return f"Not allowed. Use one of: {', '.join(MOVING_KEYS)}"
         heard = []
         for number in range(1, max(1, min(int(times), 10)) + 1):
+            if going_in_circles(tool_context):
+                heard.append(STUCK)
+                break
             if out_of_steps(tool_context):
                 heard.append("Out of steps.")
                 break
             heard.append(f"{number}. {await browser.press(key)}")
+            if going_in_circles(tool_context):
+                heard.append(STUCK)
+                break
             landmark = browser.log[-1]["landmark"]
             if landmark:
                 heard.append(f"Stopped at {landmark}.")
@@ -123,6 +143,8 @@ def make_tools(browser, report):
         Args:
             text: The words to type
         """
+        if going_in_circles(tool_context):
+            return STUCK
         if out_of_steps(tool_context):
             return "Out of steps."
         return await browser.type(text)
@@ -219,7 +241,7 @@ def print_step(step, screenshot):
 async def run_test(page, goal=GOAL, real_site=False, show=False, model=None, on_step=print_step):
     """Test one page. Returns everything the results screen will need."""
     deadline = time.monotonic() + MAX_SECONDS
-    report = {"outcome": None, "explanation": None, "ended": "finished"}
+    report = {"outcome": None, "explanation": None, "ended": "finished", "stuck_on": None}
     model = model or choose_model()
     async with BlindfoldedBrowser(page, show=show, on_step=on_step, real_site=real_site) as browser:
         checking = asyncio.create_task(find_problems(page, real_site=real_site))

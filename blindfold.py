@@ -5,6 +5,7 @@ would say. Screenshots are for people watching and are never given to the AI.
 """
 from pictures import look_and_snap
 from safety import address_of, finish_first, open_browser, open_page
+from stuck import StuckDetector
 from unseen import REASONS, name_of, repair
 
 ALLOWED_KEYS = ["Tab", "Shift+Tab", "Enter", "Space", "ArrowDown", "ArrowUp"]
@@ -27,8 +28,22 @@ DESCRIBE = """function () {
   const atTop = this === document.body || this === document.documentElement;
   const formBlocked = !!window.__formBlocked;
   window.__formBlocked = false;
+  // Two items can sound the same, so each gets a number, never used again on the next page.
+  // reachable: the number of every item Tab can go to.
+  const known = window.__odNumbers ||= {of: new WeakMap(), next: Math.floor(Math.random() * 1e12)};
+  const number = el => known.of.get(el) || (known.of.set(el, known.next), known.next++);
+  const canReach = el => {
+    if (el.tabIndex < 0 || el.matches(':disabled') || el.closest('[inert]')) return false;
+    if (!el.checkVisibility({visibilityProperty: true})) return false;
+    if (el.type !== 'radio' || !el.name) return true;
+    const group = [...el.getRootNode().querySelectorAll('input[type=radio]')]  // Tab stops once in each group
+      .filter(other => other.name === el.name && other.form === el.form);
+    return el === (group.find(other => other.checked) || group[0]);
+  };
+  const within = root => [...root.querySelectorAll('*')]
+    .flatMap(el => [...(canReach(el) ? [number(el)] : []), ...(el.shadowRoot ? within(el.shadowRoot) : [])]);
   return {
-    atTop, formBlocked,
+    atTop, formBlocked, number: number(this), reachable: within(document),
     title: document.title,
     alert: visible('[role=alert]'),
     status: visible('[role=status]'),
@@ -44,7 +59,10 @@ class BlindfoldedBrowser:
         self.on_step = on_step
         self.log = []
         self.unseen = []  # problems: items the keyboard was on that can't be seen
+        self.circling = StuckDetector()
         self._name = ""
+        self._item = None  # which item the keyboard is on, and how it sounds
+        self._reachable = []
         self._last_messages = ""
         self._last_alert = ""
         self._new_tabs = []
@@ -99,6 +117,7 @@ class BlindfoldedBrowser:
     async def _record(self, action, may_navigate=False):
         await self._settle(may_navigate)
         step = {"action": action, **await self._listen()}
+        self.circling.hear(action, self._item, self._last_messages, self._reachable)
         picture = await self._look(step)
         self.log.append(step)
         if self.on_step:
@@ -146,6 +165,7 @@ class BlindfoldedBrowser:
                 return await self._describe_focus()
             except Exception:  # the page changed while we were listening
                 await self.page.wait_for_timeout(700)
+        self._item = None
         return {"heard": "The page is still loading.", "alert": False, "landmark": "a loading page"}
 
     async def _describe_focus(self):
@@ -174,6 +194,8 @@ class BlindfoldedBrowser:
             heard = f"{SPOKEN.get(role, role)}, {name or 'NO NAME'}"
             if value:
                 heard += f", contains '{value}'"
+
+        self._item, self._reachable = (page["number"], heard), page["reachable"]
 
         # Alerts and status messages are read aloud when they change.
         messages = " ".join(filter(None, [page["alert"], page["status"]]))

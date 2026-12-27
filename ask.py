@@ -86,7 +86,7 @@ def report_parts(test):
     persona = test.get("persona") or "screen-reader"
     report = test["report"]
     who, how = PERSONAS[persona]
-    ending = why_it_ended(test)
+    ending = why_it_ended(test, quote=False)
     ours = [f"Tested for: {who}.", f"How: {how}", f"Result: {verdict(test)}.",
             f"How the test ended: {ending['title']}. {ending['text']} What to try next: {ending['next']}"]
     if report.get("checked_by"):
@@ -113,6 +113,8 @@ def report_parts(test):
     website = {"website": test.get("title"), "task": test.get("task")}
     if persona == "screen-reader":
         website["ai_tester_notes"] = report.get("story")
+        if report.get("stuck_on"):
+            website["message_still_showing_when_stuck"] = report["stuck_on"]
     website["problem_details"] = [{
         "problem_number": number,
         "where_found": [item["problem"] for item in group["items"][:8]],
