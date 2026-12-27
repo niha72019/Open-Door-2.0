@@ -17,7 +17,8 @@ RECORDINGS = Path(__file__).parent / "recordings"
 FEATURED = Path(__file__).parent / "featured"
 EXAMPLES = ("broken", "fixed")
 LABELS = {"screen-reader": "screen reader", "keyboard": "keyboard only", "low-vision": "low vision"}
-LIMITS = {"steps": ", hit the step limit", "time": ", hit the time limit"}
+LIMITS = {"steps": ", hit the step limit", "time": ", hit the time limit",
+          "exploring": ", never tried anything"}
 # Everything else, such as a delete key, stays behind.
 KEPT = ("site", "persona", "limit", "title", "task", "real_site", "goal", "recorded_on", "steps", "report")
 
@@ -39,7 +40,7 @@ def featured_folder(site, persona):
 
 
 def is_good(test):
-    """Does it show what its example is meant to show, without running into a limit?"""
+    """Does it show what its example is meant to show, without running into a limit or never trying?"""
     return test["report"]["done"] == (test["site"] == "fixed") and test["report"]["ended"] not in LIMITS
 
 

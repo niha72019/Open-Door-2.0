@@ -12,6 +12,10 @@ ENDINGS = {
                  "Look at the last steps to see what misled it. Fix the problems below, then test again."),
     "silent": ("The AI stopped without saying why", "It stopped pressing keys before the task was done.",
                "Run the test again. If it stops in the same place, look at the last step for the cause."),
+    "exploring": ("The AI kept exploring without trying anything", "It went through the whole page three times, but never "
+                  "pressed Enter on an item or typed anything, even after two reminders. So Open Door ended the test, and "
+                  "it isn’t certain that the task is impossible.",
+                  "Run the test again, because the AI may act differently next time."),
     "steps": ("The test hit the {limit}-step limit", "Every test stops after {limit} steps, so it isn’t certain that the "
               "task is impossible. More steps might have helped.",
               "Try a smaller task, or start from a page closer to the goal."),
