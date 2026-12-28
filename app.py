@@ -23,6 +23,7 @@ import video
 from agent import GOAL, MAX_SECONDS, MAX_STEPS, AIUnavailable, gemini_wait, run_test
 from ask import ASK_LIMIT, QUICK_QUESTIONS, AskError, answer
 from checks import group_problems
+from fix_files import fix_in_new_process
 from keyboard import MAX_TABS, check_keyboard
 from low_vision import check_low_vision
 from pick_recording import FEATURED, featured_folder, read_test
@@ -208,6 +209,18 @@ def run_in_background(entry, page, goal, control, person, save):
         one_at_a_time.release()
 
 
+def fix_in_background(entry):
+    """Make a fixed copy of a pasted page. The page and its copy stay in memory only."""
+    try:
+        entry["fix"] = {"state": "done", **fix_in_new_process(entry["html"])}
+    except Exception as error:  # no message in it, because it could hold parts of the page
+        print("Fixed page not made:", type(error).__name__)
+        entry["fix"] = {"state": "failed", "message": "We couldn’t make a fixed copy of this page that we can trust, "
+                        "so there is nothing to download. The fixes are listed in the report."}
+    finally:
+        one_at_a_time.release()
+
+
 def describe(report):
     alerts = [number for number, step in enumerate(report["steps"], 1) if step["alert"]]
     key_step = alerts[-1] if alerts and not report["done"] else len(report["steps"])
@@ -267,7 +280,7 @@ def tidy():
 def keep_private(answer):
     # A report's address is its only lock, so it must not leak to other sites or search engines.
     answer.headers["Referrer-Policy"] = "no-referrer"
-    if request.path.startswith(("/report/", "/picture/", "/status")):
+    if request.path.startswith(("/report/", "/picture/", "/status", "/fix")):
         answer.headers["X-Robots-Tag"] = "noindex"
         answer.headers["Cache-Control"] = "private, no-store"
     return answer
@@ -338,7 +351,8 @@ def start_test():
         "real_site": site not in EXAMPLES, "steps": [], "report": None, "error": None, "report_key": None,
         "ending": None, "stopping": False, "saved": None, "save_error": None,
     }
-    tests[token] = entry = {"test": current, "pictures": {}, "key": key, "token": token}
+    tests[token] = entry = {"test": current, "pictures": {}, "key": key, "token": token,
+                            "html": html if site == "paste" else None, "fix": None}
     while len(tests) > KEEP_TESTS:
         tests.popitem(last=False)
     save = choice.get("save") is True
@@ -361,6 +375,13 @@ def stop_test():
     return say(202, "Stopping")
 
 
+def my_entry():
+    """The test this visitor started, going by its secret key, or None."""
+    number, key = request.args.get("id", type=int), request.headers.get("X-Test-Key", "")
+    entry = next((entry for entry in list(tests.values()) if entry["test"]["id"] == number), None)
+    return entry if entry and hmac.compare_digest(entry["key"].encode(), key.encode()) else None
+
+
 def shown_as(test, pictures, report_key, **more):
     """A finished or running test, ready for the page to play."""
     return {**present(test), "pictures": pictures, "report_key": report_key, **more}
@@ -369,14 +390,29 @@ def shown_as(test, pictures, report_key, **more):
 @app.get("/status")
 def status():
     """The test itself for whoever started it. Everyone else learns only whether one is running."""
-    number, key = request.args.get("id", type=int), request.headers.get("X-Test-Key", "")
-    entry = next((entry for entry in list(tests.values()) if entry["test"]["id"] == number), None)
-    if not entry or not hmac.compare_digest(entry["key"].encode(), key.encode()):
-        return jsonify(mine=False, running=current["running"])
+    entry = my_entry()
+    if not entry:
+        return jsonify(mine=False, running=current["running"] or one_at_a_time.locked())
     test = entry["test"]
     return jsonify(shown_as(
         test, f"/picture/{entry['token']}", test["report_key"], mine=True, id=test["id"], running=test["running"],
         saved=test["saved"], save_error=test["save_error"]))
+
+
+@app.route("/fix", methods=["GET", "POST"])
+def fixed_page():
+    """POST starts making a fixed copy of a pasted page; GET says how it is going."""
+    entry = my_entry()
+    if not entry:
+        return say(404, "This test is no longer available. Run it again to get a fixed page.")
+    if not entry["html"] or not entry["test"]["report"]:
+        return say(400, "Open Door can only make a fixed copy of a page that you pasted.")
+    if request.method == "POST" and not entry["fix"]:
+        if not one_at_a_time.acquire(blocking=False):
+            return say(409, "Open Door is busy with a test. Please try again in a minute.")
+        entry["fix"] = {"state": "making"}
+        threading.Thread(target=fix_in_background, args=(entry,), daemon=True).start()
+    return jsonify(entry["fix"] or {"state": "none"})
 
 
 @app.get("/picture/<token>/<int:step>.jpg")

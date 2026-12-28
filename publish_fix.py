@@ -1,7 +1,7 @@
 """Puts the fixes from fix_files.py on a new branch and opens a pull request. No AI.
 
 The workflow runs this in a job of its own, which can write to the repository but never
-opens the pages. It treats the report as data: only HTML files in demo-site/ are accepted.
+opens the pages. It treats the report as data: only HTML files that match FILES are accepted.
 """
 import json
 import os
@@ -10,7 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ALLOWED = re.compile(r"demo-site/(?:[^/\\\x00-\x1f]+/)*[^/\\\x00-\x1f]+\.html?", re.IGNORECASE)
+SAFE = re.compile(r"(?:[^/\\\x00-\x1f]+/)*[^/\\\x00-\x1f]+\.html?", re.IGNORECASE)
 SETTING = ("GitHub didn’t let Open Door open the pull request itself. To allow it, go to Settings, Actions, General and "
            "tick “Allow GitHub Actions to create and approve pull requests”.")
 
@@ -27,11 +27,18 @@ def github(path, data=None):
     return json.loads(done.stdout)
 
 
+def matches(name, patterns):
+    """Does the file match a pattern such as demo-site/**/*.html?"""
+    signs = {"**/": "(?:[^/]+/)*", "**": ".*", "*": "[^/]*", "?": "[^/]"}
+    return any(re.fullmatch(re.sub(r"\*\*/|\*\*|\*|\?|[^*?]+", lambda m: signs.get(m[0]) or re.escape(m[0]), pattern.strip()),
+                            name) for pattern in patterns.splitlines() if pattern.strip())
+
+
 def read_report(path):
     report = json.loads(Path(path).read_text(encoding="utf-8"))
     files, body = report["files"], report["body"]
     for name, text in files.items():
-        if not ALLOWED.fullmatch(name) or {".", ".."} & set(name.split("/")) or not isinstance(text, str):
+        if not SAFE.fullmatch(name) or not matches(name, os.environ["FILES"]) or {".", ".."} & set(name.split("/")) or not isinstance(text, str):
             raise ValueError(f"The report has a file it should not: {name!r}")
     return files, str(body)[:65_000]
 

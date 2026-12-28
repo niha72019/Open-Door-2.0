@@ -1,5 +1,6 @@
 """Changes small parts of an HTML file and leaves every other character as it was."""
 import re
+from collections import Counter
 from html import escape
 from html.parser import HTMLParser
 
@@ -20,6 +21,7 @@ class Source(HTMLParser):
     def __init__(self, text):
         super().__init__(convert_charrefs=False)
         self.text, self.tags, self.tokens, self.open = text, [], [], []
+        self.names = Counter()  # how many of each tag are open, so a page of stray end tags isn't slow
         self.lines = [0] + [found.end() for found in re.finditer("\n", text)]
         self.feed(text)
         self.close()
@@ -35,6 +37,7 @@ class Source(HTMLParser):
         self.tokens.append(("start", tag, tag.start, tag.end))
         if name not in VOID and not self.get_starttag_text().endswith("/>"):
             self.open.append(tag)
+            self.names[name] += 1
 
     def handle_startendtag(self, name, attrs):
         self.handle_starttag(name, attrs)
@@ -42,9 +45,11 @@ class Source(HTMLParser):
     def handle_endtag(self, name):
         start = self.here()
         end = self.text.find(">", start) + 1 or len(self.text)
-        tag = next((tag for tag in reversed(self.open) if tag.name == name), None)
+        tag = next((tag for tag in reversed(self.open) if tag.name == name), None) if self.names[name] else None
         if tag:
-            del self.open[self.open.index(tag):]
+            while (last := self.open.pop()) is not tag:
+                self.names[last.name] -= 1
+            self.names[name] -= 1
             tag.close, tag.close_end = start, end
         self.tokens.append(("end", tag, start, end))
 

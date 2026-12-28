@@ -6,12 +6,16 @@ SITE_FOLDER is only read: apart from a marked copy of the page being checked, wh
 deleted again, nothing in it changes. The fixed pages and a report, for publish_fix.py,
 go into OUTPUT_FILE. The checks run again on each fixed page, and a page that got worse
 is left as it was.
+
+The website uses the same rules for a page that someone pasted, through fix_pasted(). That
+page is never put in a file: it opens in the locked-down browser that tested it.
 """
 import asyncio
 import json
 import re
+import subprocess
 import sys
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
 from check_files import VISITORS, check_file, code_block, count_of, matching_files, plain, problems_in
@@ -19,11 +23,13 @@ from checks import find_problems
 from clues import guess
 from keyboard import REVEAL, check_keyboard
 from low_vision import LOOK, VIEWS, contrast, hex_of, needed, open_view, ratio_text, suggest
-from safety import address_of, open_browser, open_page
+from safety import PastedPage, address_of, open_browser, open_page
 from source import MARK, Source, apply, attribute, change_tag, without_marks
 
 GUESSED = "Guessed: please check"
 LONGEST_BODY = 60_000  # GitHub allows 65,536 characters
+MOST_FIXES = 400  # for one page, so a huge page can't take for ever
+PASTED_SECONDS = 240  # the longest a pasted page may take
 RENAME = {"div", "span", "p", "a", "b", "i", "em", "strong", "section", "article"}  # can simply become a button
 WRAP = {"li", "td", "th", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6", "figure", "figcaption"}  # get one inside
 
@@ -53,7 +59,7 @@ SCAN = r"""mark => {
     'input[type=reset], input[type=image]';
   const BOX = 'textarea, select, [role=textbox], input:not([type=hidden], [type=button], [type=submit], ' +
     '[type=reset], [type=image])';
-  window.__named = [...document.querySelectorAll(`${CONTROL}, ${BOX}, img`)];
+  window.__named = [...document.querySelectorAll(`${CONTROL}, ${BOX}, img`)].slice(0, 1500);
   return window.__named.map(el => {
     const inside = [el, ...el.querySelectorAll('*')];
     const pictures = inside.filter(e => e.matches('img, input[type=image]'));
@@ -96,25 +102,42 @@ REACH = r"""([mark, items]) => items.map(item => {
 
 
 class Page:
-    """One HTML file while it is being fixed."""
+    """One HTML page while it is being fixed. A page with no path was pasted by a visitor."""
 
-    def __init__(self, path):
-        self.path = path
-        with open(path, encoding="utf-8", newline="") as file:  # keeps the file's own line endings
-            self.original = self.text = file.read()
-        self.fixes, self.css, self.leave = [], {}, set()
+    def __init__(self, text, path=None):
+        self.original = self.text = text
+        self.path, self.real_site = path, path is None
+        self.fixes, self.css, self.leave, self.before = [], {}, set(), None
 
     @asynccontextmanager
     async def marked(self):
         """The page so far, in a file next to the original so its styles and pictures still load."""
         source = Source(self.full_text())
+        with self.copy(source.marked()) as copy:
+            yield source, copy
+
+    @contextmanager
+    def copy(self, text):
+        """What the checks need to open this version of the page."""
+        if not self.path:
+            yield PastedPage(text)
+            return
         copy = self.path.with_name(f".open-door-{self.path.stem}.html")
         with open(copy, "w", encoding="utf-8", newline="") as file:
-            file.write(source.marked())
+            file.write(text)
         try:
-            yield source, str(copy)
+            yield str(copy)
         finally:
             copy.unlink()
+
+    @asynccontextmanager
+    async def browser(self, copy):
+        """A tab with the page open, with the parts of our own files that start hidden showing."""
+        async with open_browser(self.real_site, bypass_csp=self.real_site) as context:
+            tab = await open_page(context, address_of(copy))
+            if self.path:
+                await tab.evaluate(REVEAL)
+            yield tab, await context.new_cdp_session(tab)
 
     def full_text(self):
         """The page with our styles added at the end of its head."""
@@ -136,6 +159,8 @@ class Edits:
 
     def fix(self, kind, what, tag, changes=None, rename=None, other=(), **more):
         """Note one fix, with its own before and after."""
+        if len(self.page.fixes) >= MOST_FIXES:
+            return
         changes, other = changes or {}, list(other)
         if rename:
             other.append((tag.close, tag.close_end, f"</{rename}>"))
@@ -172,13 +197,10 @@ def short(text, limit=60):
 
 async def fix_controls(page):
     async with page.marked() as (source, copy):
-        found = [item for item in await find_problems(copy) if item["kind"] == "mouse-only"]
-        report = await check_keyboard(copy)
-        found += [item for group in report["groups"] if group["kind"] == "unreachable" for item in group["items"]]
+        page.before = page.before or await check_file(copy, page.real_site)
+        found = [item for _, group, item in problems_in(page.before) if group["kind"] in ("mouse-only", "unreachable")]
         marks = list(dict.fromkeys(mark for mark in (mark_of(item["html"]) for item in found) if mark is not None))
-        async with open_browser() as context:
-            tab = await open_page(context, address_of(copy))
-            await tab.evaluate(REVEAL)
+        async with page.browser(copy) as (tab, _):
             shapes = dict(zip(marks, await tab.evaluate(SHAPE, [MARK, marks])))
 
     edits = Edits(page, source)
@@ -233,9 +255,7 @@ async def fix_controls(page):
 
 async def lost_clicks(page):
     """Scripts can look for a “div.choice” that is now a button. True if any new button stopped working."""
-    async with page.marked() as (_, copy), open_browser() as context:
-        tab = await open_page(context, address_of(copy))
-        chrome = await context.new_cdp_session(tab)
+    async with page.marked() as (_, copy), page.browser(copy) as (tab, chrome):
         count = await tab.evaluate("() => (window.__made = [...document.querySelectorAll("
                                    "'button[data-open-door]')]).length")
         for i in range(count):
@@ -285,10 +305,7 @@ def label_text(source, tag, after=False):
 
 
 async def fix_names(page):
-    async with page.marked() as (source, copy), open_browser() as context:
-        tab = await open_page(context, address_of(copy))
-        await tab.evaluate(REVEAL)
-        chrome = await context.new_cdp_session(tab)
+    async with page.marked() as (source, copy), page.browser(copy) as (tab, chrome):
         items = await tab.evaluate(SCAN, MARK)
         for i, item in enumerate(items):
             handle = await chrome.send("Runtime.evaluate", {"expression": f"window.__named[{i}]"})
@@ -369,7 +386,7 @@ async def fix_styles(page, strong):
     important = " !important" if strong else ""
     changed = False
     async with page.marked() as (source, copy):
-        report = await check_keyboard(copy)
+        report = await check_keyboard(copy, page.real_site)
         for item in [item for group in report["groups"] if group["kind"] == "focus-hidden" for item in group["items"]]:
             selector, key = item["selector"], f"focus {item['selector']}"
             # Blue with a white edge can be seen on both pale and dark backgrounds.
@@ -381,7 +398,7 @@ async def fix_styles(page, strong):
 
         inline = {}
         for view in VIEWS:
-            async with open_view(copy, False, view) as tab:
+            async with open_view(copy, page.real_site, view) as tab:
                 seen = (await tab.evaluate(LOOK, "contrast"))["contrast"]
                 faint = [item for item in seen if contrast(item["ink"], item["background"])
                          < needed(item["size"], item["weight"])]
@@ -446,9 +463,8 @@ def note(page, key, kind, what, before, after):
         page.fixes.append({"kind": kind, "what": what, "before": before, "after": after, "key": key})
 
 
-async def fix_page(path):
-    """The page's fixed text and the list of fixes."""
-    page = Page(path)
+async def fix_page(page):
+    """Fix the page, check it again, and return (fixed text, results before, results after)."""
     edits = await fix_controls(page)
     if edits.tags:
         edits.save()
@@ -465,7 +481,38 @@ async def fix_page(path):
     for strong in (False, True):
         if not await fix_styles(page, strong):
             break
-    return page
+    fixed = page.full_text()
+    with page.copy(fixed) as copy:
+        after = await check_file(copy, page.real_site)
+    for (visitor, old, _), (_, new, error) in zip(page.before, after):
+        if error:
+            raise ValueError(f"The fixed page couldn’t be checked for the {visitor.lower()}, so it was left as it was.")
+        if sum(len(g["items"]) for g in new["groups"]) > sum(len(g["items"]) for g in old["groups"]):
+            raise ValueError(f"The fixes made the page worse for the {visitor.lower()}, so they were left out.")
+    return fixed, page.before, after
+
+
+async def fix_pasted(html):
+    """Everything the website shows about a fixed page. Code is plain text there, never HTML."""
+    page = Page(html)
+    fixed, before, after = await fix_page(page)
+
+    def cell(result):
+        _, report, error = result
+        return None if error else sum(len(group["items"]) for group in report["groups"])
+    changes = [{"what": fix["what"], "why": WHY[fix["kind"]], "guess": fix.get("guess"), "clue": fix.get("clue"),
+                "todo": fix.get("todo"), "before": without_marks(fix["before"])[:1000],
+                "after": without_marks(fix["after"])[:1000]} for fix in page.fixes]
+    return {"html": fixed if fixed != html else None, "changes": changes,
+            "results": [{"visitor": old[0], "before": cell(old), "after": cell(new)} for old, new in zip(before, after)],
+            "left": [{"visitor": visitor, "problem": item["problem"]} for visitor, _, item in problems_in(after)][:100]}
+
+
+def fix_in_new_process(html):
+    """For the website: a page that is slow to read is stopped for certain, whatever it is doing."""
+    done = subprocess.run([sys.executable, __file__, "--pasted"], input=json.dumps(html).encode(), stdout=subprocess.PIPE,
+                          timeout=PASTED_SECONDS + 20)
+    return json.loads(done.stdout.splitlines()[-1]) if done.returncode == 0 and done.stdout else None
 
 
 # ---- The pull request's words ----
@@ -537,23 +584,17 @@ async def main(folder, output, patterns):
         if path.is_symlink() or not path.resolve().is_relative_to(folder):
             skipped[name] = "It is a link to another file."
             continue
-        before[name] = await check_file(str(path))
-        original = path.read_bytes()
+        page = None
         try:
-            page = await fix_page(path)
-            fixed, fixes[name] = page.full_text(), page.fixes
-            path.write_bytes(fixed.encode())  # only to check it
-            after[name] = await check_file(str(path))
-            for (_, old, _), (visitor, new, error) in zip(before[name], after[name]):
-                if error or sum(len(g["items"]) for g in new["groups"]) > sum(len(g["items"]) for g in old["groups"]):
-                    raise ValueError(f"The fixes made the page worse for the {visitor.lower()}, so they were left out.")
+            with open(path, encoding="utf-8", newline="") as file:  # keeps the file's own line endings
+                page = Page(file.read(), path)
+            fixed, before[name], after[name] = await fix_page(page)
+            fixes[name] = page.fixes
         except Exception as error:  # the other pages can still be fixed
             skipped[name] = f"{type(error).__name__}: {str(error).splitlines()[0] if str(error) else 'no details'}"
-            fixes[name], after[name] = [], before[name]
+            before[name] = after[name] = page and page.before or await check_file(str(path))
             continue
-        finally:
-            path.write_bytes(original)
-        if fixed.encode() != original:
+        if fixed != page.original:
             files[name] = fixed
         print(f"  {count_of(len(problems_in(before[name])))} before, {count_of(len(problems_in(after[name])))} after")
     report = {"files": files, "body": describe(fixes, before, after, skipped) if names else
@@ -563,4 +604,8 @@ async def main(folder, output, patterns):
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    asyncio.run(main(sys.argv[1], sys.argv[2], "\n".join(sys.argv[3:])))
+    if sys.argv[1:] == ["--pasted"]:
+        pasted = json.loads(sys.stdin.buffer.read())
+        print(json.dumps(asyncio.run(asyncio.wait_for(fix_pasted(pasted), PASTED_SECONDS))))
+    else:
+        asyncio.run(main(sys.argv[1], sys.argv[2], "\n".join(sys.argv[3:])))

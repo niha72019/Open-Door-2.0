@@ -22,8 +22,8 @@ LONGEST_CODE = 1500  # characters of code shown for each problem
 LONGEST_SUMMARY = 900_000  # bytes; GitHub drops a summary over 1 MB
 
 
-async def check_screen_reader(page):
-    groups = group_problems(await find_problems(page))
+async def check_screen_reader(page, real_site=False):
+    groups = group_problems(await find_problems(page, real_site))
     return {"groups": groups, "story": "Open Door checked that every button, link and text box has a name, "
                                        "and that nothing works only with a mouse."}
 
@@ -42,12 +42,12 @@ def matching_files(patterns, folder="."):
                   if (Path(folder) / name).is_file() and name.lower().endswith((".html", ".htm")))
 
 
-async def check_file(name):
-    """One (visitor, report, error) for each visitor."""
+async def check_file(page, real_site=False):
+    """One (visitor, report, error) for each visitor. page is a file, or a page someone pasted."""
     results = []
     for visitor, check in VISITORS:
         try:
-            results.append((visitor, await check(name), None))
+            results.append((visitor, await check(page, real_site), None))
         except Exception as error:  # the other checks can still tell people something
             results.append((visitor, {"groups": [], "story": ""},
                             f"{type(error).__name__}: {str(error).strip() or 'no details'}".splitlines()[0]))

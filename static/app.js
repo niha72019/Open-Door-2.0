@@ -262,6 +262,7 @@ function reset(test, live, still) {
   $("results").hidden = $("ending").hidden = true;
   const askHadFocus = $("ask").contains(document.activeElement) || document.activeElement === $("ask-pinned");
   setupAsk(null);
+  setupFix(null);
   $("run").hidden = false;
   if (askHadFocus) $("run-title").focus({preventScroll: true});
   $("stop").hidden = !test.running;  // only whoever started a test ever sees it running
@@ -407,6 +408,7 @@ async function showEnd(test, still) {
   document.body.classList.add("showing-results");
   showSaved(test);
   setupAsk(test.report_key);
+  setupFix(test);
   if (still) return;
   $("status").textContent = `${test.ending.title}. ${report.verdict}. The results are below.`;
   bringIntoView($(test.ending.small ? "results" : "ending"));
@@ -526,6 +528,127 @@ $("delete-saved").onclick = async () => {
 function showSavedReport(test) {
   playAgain(test, true);
 }
+
+// ---- A fixed copy of a pasted page ----
+
+let fixTest = 0;  // changes with each result shown, so news about an older one is dropped
+let fixedHtml = null;
+
+function setupFix(test) {
+  fixTest++;
+  fixedHtml = null;
+  const pasted = Boolean(test?.mine) && test.site === "paste", live = test?.site === "link";
+  $("fix").hidden = !pasted && !live;
+  $("fix-news").textContent = "";
+  $("fix-result").hidden = true;
+  $("fix-result").replaceChildren();
+  $("fix-make").hidden = !pasted;
+  $("fix-make").removeAttribute("aria-disabled");
+  $("fix-download").hidden = true;
+  $("fix-title").textContent = pasted ? "Get a fixed copy of your page" : "Fixing a live website";
+  $("fix-about").textContent = pasted
+    ? "Open Door can repair what it has rules for, with no AI, then check the page again for all three visitors. " +
+      "You’ll see every change before you download it. This usually takes a minute or two."
+    : "Open Door can’t change a live website, so there is no fixed page to download. The fixes are listed in this " +
+      "report for whoever looks after the site. If it’s your page, paste its HTML in Step 1 to get a fixed copy.";
+}
+
+function fixBadge(change) {
+  if (change.todo) return make("p", "flag todo", `Placeholder: replace “${change.todo}” with your own words`);
+  return change.guess ? make("p", "flag guess", `Guessed: please check. The name “${change.guess}” came from ${change.clue}.`) : "";
+}
+
+function problemsIn(number) {
+  return number === null ? "Couldn’t be checked" : `${number} problem${number === 1 ? "" : "s"}`;
+}
+
+function showFixed({html, changes, results, left}) {
+  const total = when => results.reduce((sum, row) => sum + (row[when] || 0), 0);
+  const parts = [make("h3", "", `Checked again: ${problemsIn(total("before"))} before, ${problemsIn(total("after"))} after`)];
+  const scroller = make("div", "table"), table = make("table"), head = make("tr");
+  for (const word of ["Visitor", "Before", "After"]) {
+    const cell = make("th", "", word);
+    cell.scope = "col";
+    head.append(cell);
+  }
+  table.append(head);
+  for (const {visitor, before, after} of results) {
+    const row = make("tr"), name = make("th", "", visitor);
+    name.scope = "row";
+    row.append(name, make("td", "", problemsIn(before)), make("td", "", problemsIn(after)));
+    table.append(row);
+  }
+  scroller.append(table);
+  parts.push(scroller);
+
+  const todo = changes.filter(change => change.todo).length, guessed = changes.filter(change => change.guess).length;
+  if (todo) parts.push(make("p", "warning", `${todo} placeholder${todo === 1 ? "" : "s"} in the page need${todo === 1 ? "s" : ""} ` +
+    "your own words. The checks can’t tell a placeholder from a real name, so they count it as fixed."));
+  if (guessed) parts.push(make("p", "", `${guessed} name${guessed === 1 ? " was" : "s were"} guessed from clues in the code. Please check ` +
+    `${guessed === 1 ? "it" : "them"}.`));
+  if (left.length) parts.push(make("h3", "", "Still to fix by hand"), problemList(left.map(item => `${item.visitor}: ${item.problem}`)));
+  if (changes.length) {
+    const list = make("ol", "changes"), most = 100;
+    for (const change of changes.slice(0, most)) {
+      const item = make("li"), code = make("div", "compare");
+      for (const [title, box] of [["Before", codeBox("before", change.before, change.after)],
+                                  ["After", codeBox("after", change.after, change.before)]]) {
+        const part = make("div");
+        part.append(make("h5", "", title), box);
+        code.append(part);
+      }
+      item.append(make("h4", "", change.what), fixBadge(change), make("p", "", `Why: ${change.why}`), code);
+      list.append(item);
+    }
+    parts.push(make("h3", "", `What changed (${changes.length})`), list);
+    if (changes.length > most) parts.push(make("p", "quiet", `And ${changes.length - most} more in the downloaded page.`));
+  }
+  $("fix-result").replaceChildren(...parts);
+  $("fix-result").hidden = false;
+  fixedHtml = html;
+  $("fix-make").hidden = true;
+  $("fix-download").hidden = !html;
+}
+
+$("fix-make").onclick = async () => {
+  if ($("fix-make").getAttribute("aria-disabled")) return;
+  const mine = fixTest, {id, key} = JSON.parse(sessionStorage.getItem("test") || "{}");
+  const ask = method => fetch(`/fix?id=${id}`, {method, headers: {"X-Test-Key": key}});
+  let message = "Open Door is not answering. Check that app.py is still running.";
+  $("fix-make").setAttribute("aria-disabled", "true");
+  $("fix-news").textContent = "Fixing the page and checking it again. This usually takes a minute or two…";
+  try {
+    let reply = await ask("POST"), fix = await reply.json();
+    while (reply.ok && fix.state === "making" && mine === fixTest) {
+      await wait(1500);
+      reply = await ask("GET");
+      fix = await reply.json();
+    }
+    if (mine !== fixTest) return;
+    message = fix.message;
+    if (fix.state === "done") {
+      const hadFocus = document.activeElement === $("fix-make");
+      showFixed(fix);
+      message = fix.html ? "Your fixed page is ready to download. Every change is listed below."
+        : "Open Door found nothing it could fix by itself, so there is no new page to download.";
+      if (hadFocus && fix.html) $("fix-download").focus({preventScroll: true});
+    }
+  } catch (error) {
+    console.error(error);
+  }
+  if (mine !== fixTest) return;
+  $("fix-make").removeAttribute("aria-disabled");
+  $("fix-news").textContent = message;
+};
+
+$("fix-download").onclick = () => {
+  const link = make("a");
+  link.href = URL.createObjectURL(new Blob([fixedHtml], {type: "text/html"}));
+  link.download = "open-door-fixed-page.html";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  $("fix-news").textContent = "The fixed page is downloading. Open it and look it over before you publish it.";
+};
 
 // ---- Asking about the report ----
 // Answers come from the server, which sends the AI this report and nothing else.

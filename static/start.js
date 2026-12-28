@@ -208,6 +208,18 @@ async function replay(example, who) {
 for (const button of document.querySelectorAll(".watch-row button"))
   button.onclick = () => replay(button.dataset.site, button.dataset.persona);
 
+// ---- For developers ----
+
+$("copy-workflow").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("workflow").textContent);
+    $("copy-news").textContent = "Copied.";
+  } catch {
+    getSelection().selectAllChildren($("workflow"));
+    $("copy-news").textContent = "Couldn’t copy by itself. The lines are selected, so press Ctrl+C.";
+  }
+};
+
 // ---- Reloading the page during a test ----
 
 async function pickUp() {

@@ -37,6 +37,10 @@ Tick "Save this test" before you start, and the finished test gets its own link 
 
 Any results can also be saved with **Download as PDF**.
 
+## Get a fixed copy of a pasted page
+
+After testing a page you pasted, choose "Make the fixed page". The same rules as the GitHub Action repair what they can, with no AI, and the page is checked again for all three visitors. You see each change before and after, with guessed names and placeholders marked, and can then download the fixed page. Parts of the page that are hidden when it opens aren't checked or fixed. Live websites can't be changed this way, so their fixes are listed in the report.
+
 ## What it finds and fixes
 
 | Problem | Suggested fix |
@@ -72,7 +76,7 @@ Open Door is a quick first check for these problems, not a full accessibility au
 
 - It never submits forms on real websites or pasted pages.
 - It says who it is: its browser's user agent includes `OpenDoorAccessibilityTester/2.0` and a link to this repository. If a site blocks automated testing, it says so and doesn't try to get past the block.
-- Pasted pages (up to 500 KB) follow the same rules as real websites and are never saved as recordings.
+- Pasted pages (up to 500 KB) follow the same rules as real websites and are never saved as recordings. The page and its fixed copy are kept only in memory, for as long as the test is one of the newest 20, and only the visitor who pasted it can get them.
 - It refuses private and internal network addresses, including after a redirect.
 - The keyboard test only presses Tab, never Enter, so it opens and sends nothing.
 - The AI stands in for a determined visitor, who tries everything before giving up. After each full trip through the page with nothing new tried, it is reminded how many reachable buttons and links are left. It gets only the number, never which ones or what they do.
@@ -165,7 +169,8 @@ Comment `/open-door fix` on a pull request in this repository and Open Door open
 The description lists every fix with its code before and after, and the check results before and after. Names worked out from clues are marked "Guessed: please check". Where there is no reliable clue it adds a placeholder such as "TODO: describe this button", which a person has to replace: the checks can't tell it from a real name. Problems it has no rule for are listed too.
 
 - **Who can use it:** the repository's owner, members and collaborators, and only on branches in this repository, not forks.
-- **How it stays safe:** Open Door's own code always comes from the default branch. The pull request's pages are opened in a browser by a job that can only read. A second job, which never opens them, makes the new branch and pull request.
+- **How it stays safe:** Open Door's own code always comes from this repository's main branch. The pull request's pages are opened in a browser by a job that can only read. A second job, which never opens them, makes the new branch and pull request.
+- **In your own repository:** use [this workflow](templates/workflow.yml), which runs the checks on every pull request and answers `/open-door fix`. Change `site/**/*.html` to where your pages are.
 - **To set it up:** in Settings, Actions, General, tick "Allow GitHub Actions to create and approve pull requests". Without it, Open Door still makes the branch and comments with a link to open the pull request yourself.
 
 The rules are in `fix_files.py` and `clues.py`, and the workflow is [open-door-fix.yml](.github/workflows/open-door-fix.yml).

@@ -4,10 +4,21 @@ name: Open Door fix
 on:
   issue_comment:
     types: [created]
+  # Lets another repository use these jobs from its own workflow.
+  workflow_call:
+    inputs:
+      files:
+        description: Which HTML files to fix, such as "site/**/*.html". Put each pattern on its own line.
+        type: string
+        required: true
 
 permissions:
   contents: write
   pull-requests: write
+
+env:
+  # In this repository only the demo site is fixed. pages/ has mistakes on purpose.
+  FILES: ${{ inputs.files || 'demo-site/**/*.html' }}
 
 jobs:
   start:
@@ -57,10 +68,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Get Open Door's own code, from the default branch
+      - name: Get Open Door's own code, from its main branch
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          repository: niha72019/Open-Door-2.0
+          ref: main
           path: open-door
           persist-credentials: false
 
@@ -69,7 +81,6 @@ jobs:
         with:
           ref: ${{ needs.start.outputs.sha }}
           path: site
-          sparse-checkout: demo-site
           persist-credentials: false
 
       - name: Install Python
@@ -83,7 +94,7 @@ jobs:
           python -m playwright install --with-deps chromium
 
       - name: Fix the pages and check them again
-        run: python open-door/fix_files.py site fixes.json "demo-site/**/*.html"
+        run: python open-door/fix_files.py site fixes.json "$FILES"
 
       - name: Pass the fixes on
         uses: actions/upload-artifact@v7
@@ -102,10 +113,11 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - name: Get Open Door's own code, from the default branch
+      - name: Get Open Door's own code, from its main branch
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          repository: niha72019/Open-Door-2.0
+          ref: main
           persist-credentials: false
 
       - name: Get the fixes
