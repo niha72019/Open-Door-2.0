@@ -149,11 +149,29 @@ Open Door is also a GitHub Action. It runs the code-only checks for all three vi
 
 Put more than one pattern on separate lines. If nothing matches, or a check can't finish, the job fails instead of passing quietly. The keyboard check stops after 80 presses of Tab, and the summary says so if a page has more.
 
-This repository uses it on `demo-site/`, a small accessible page for a made-up charity ([workflow](.github/workflows/open-door.yml)). To run the same checks yourself, use `python check_files.py "demo-site/**/*.html"`.
+This repository uses the checks on `demo-site/`, a small accessible page for a made-up charity ([workflow](.github/workflows/open-door.yml)). To run the same checks yourself, use `python check_files.py "demo-site/**/*.html"`.
+
+### Fix them with a comment
+
+Comment `/open-door fix` on a pull request in this repository and Open Door opens a second pull request into the same branch, with the problems in `demo-site/**/*.html` fixed. It uses rules only, never AI. It can:
+
+- show the keyboard focus again
+- turn mouse-only items into real buttons
+- connect text boxes to the words beside them
+- remove tabindex values above 0
+- change the colour of faint text until it passes WCAG AA
+- name buttons, links and images from clues such as emoji, icon classes, ids and file names
+
+The description lists every fix with its code before and after, and the check results before and after. Names worked out from clues are marked "Guessed: please check". Where there is no reliable clue it adds a placeholder such as "TODO: describe this button", which a person has to replace: the checks can't tell it from a real name. Problems it has no rule for are listed too.
+
+- **Who can use it:** the repository's owner, members and collaborators, and only on branches in this repository, not forks.
+- **How it stays safe:** Open Door's own code always comes from the default branch. The pull request's pages are opened in a browser by a job that can only read. A second job, which never opens them, makes the new branch and pull request.
+- **To set it up:** in Settings, Actions, General, tick "Allow GitHub Actions to create and approve pull requests". Without it, Open Door still makes the branch and comments with a link to open the pull request yourself.
+
+The rules are in `fix_files.py` and `clues.py`, and the workflow is [open-door-fix.yml](.github/workflows/open-door-fix.yml).
 
 ## What's next
 
-- Open pull requests with the suggested fixes
 - A browser extension to check the page you are on
 
 ## Tools used

@@ -35,10 +35,11 @@ VISITORS = [
 ]
 
 
-def matching_files(patterns):
+def matching_files(patterns, folder="."):
     found = {Path(name).as_posix() for pattern in patterns.splitlines() if pattern.strip()
-             for name in glob.glob(pattern.strip(), recursive=True)}
-    return sorted(name for name in found if Path(name).is_file() and name.lower().endswith((".html", ".htm")))
+             for name in glob.glob(pattern.strip(), root_dir=folder, recursive=True)}
+    return sorted(name for name in found
+                  if (Path(folder) / name).is_file() and name.lower().endswith((".html", ".htm")))
 
 
 async def check_file(name):
