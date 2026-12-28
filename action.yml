@@ -1,0 +1,29 @@
+name: Open Door accessibility check
+description: Checks HTML files for a screen reader user, a keyboard-only visitor and a visitor with low vision. Plain code, no AI.
+
+inputs:
+  files:
+    description: Which HTML files to check, such as "site/**/*.html". Put each pattern on its own line.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: "3.12"
+
+    - name: Install what the checks need
+      shell: bash
+      run: python -m pip install --quiet --disable-pip-version-check -r "$GITHUB_ACTION_PATH/requirements-checks.txt"
+
+    - name: Install the Chromium browser
+      shell: bash
+      run: python -m playwright install --with-deps chromium
+
+    - name: Check the pages
+      shell: bash
+      env:
+        OPEN_DOOR_FILES: ${{ inputs.files }}
+      run: python "$GITHUB_ACTION_PATH/check_files.py"

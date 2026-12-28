@@ -1,0 +1,2 @@
+# All the code-only checks need. The GitHub Action installs just this, with no AI libraries.
+playwright==1.63.0

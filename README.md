@@ -136,6 +136,21 @@ The demos under "Watch a recorded test" are in `featured/`. To change one, test 
 
 You can also run each code check on its own, with a file or a link: `python checks.py`, `python keyboard.py` and `python low_vision.py` (each checks `pages/broken.html` unless you give it another page).
 
+## Check pages automatically on GitHub
+
+Open Door is also a GitHub Action. It runs the code-only checks for all three visitors on your HTML files, writes each problem, why it matters and how to fix it in the job summary, and fails the job if it finds any. It uses no AI and needs no API key.
+
+```yaml
+- uses: actions/checkout@v7
+- uses: niha72019/Open-Door-2.0@main
+  with:
+    files: site/**/*.html
+```
+
+Put more than one pattern on separate lines. If nothing matches, or a check can't finish, the job fails instead of passing quietly. The keyboard check stops after 80 presses of Tab, and the summary says so if a page has more.
+
+This repository uses it on `demo-site/`, a small accessible page for a made-up charity ([workflow](.github/workflows/open-door.yml)). To run the same checks yourself, use `python check_files.py "demo-site/**/*.html"`.
+
 ## What's next
 
 - Open pull requests with the suggested fixes

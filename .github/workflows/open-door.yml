@@ -1,0 +1,27 @@
+name: Open Door
+
+on:
+  push:
+    paths:
+      - "demo-site/**"
+  pull_request:
+    paths:
+      - "demo-site/**"
+
+permissions:
+  contents: read
+
+jobs:
+  accessibility:
+    name: Accessibility check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Check the demo site
+        uses: ./
+        with:
+          # Only the demo site. pages/ has mistakes on purpose, so it is never checked here.
+          files: demo-site/**/*.html

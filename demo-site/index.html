@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Lane Soup Kitchen</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- Made-up charity. Open Door checks this page on every change to demo-site/. -->
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <p>Lantern Lane Soup Kitchen</p>
+  <nav aria-label="Main">
+    <a href="#meals">Meals</a>
+    <a href="#volunteer">Volunteer</a>
+  </nav>
+</header>
+
+<main id="main" tabindex="-1">
+  <h1>A hot meal, every winter evening</h1>
+  <p>Come in from the cold. Everyone is welcome, and you don’t need to book.</p>
+  <p>
+    <a class="button" href="#volunteer">Help us serve</a>
+    <button type="button" class="icon-button" id="share" aria-label="Share this page">
+      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M12 15V3m0 0L8 7m4-4 4 4M5 12v8h14v-8"/>
+      </svg>
+    </button>
+  </p>
+
+  <h2 id="meals">Meals</h2>
+  <ul>
+    <li>Monday to Friday: 6 pm to 9 pm</li>
+    <li>Saturday and Sunday: 5 pm to 9 pm</li>
+  </ul>
+
+  <h2 id="volunteer">Volunteer</h2>
+  <p>Give us one evening a month. We’ll show you what to do.</p>
+  <form id="form">
+    <label for="name">Your name</label>
+    <input id="name" autocomplete="name" required>
+    <label for="email">Your email</label>
+    <input id="email" type="email" autocomplete="email" required>
+    <button class="button" type="submit">Sign up</button>
+  </form>
+  <p id="status" role="status"></p>
+</main>
+
+<footer>Lantern Lane Soup Kitchen is a made-up charity.</footer>
+
+<script>
+  const say = text => { document.getElementById("status").textContent = text; };
+  document.getElementById("share").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(location.href);
+      say("Link copied.");
+    } catch {
+      say("Copy the link from your browser’s address bar to share this page.");
+    }
+  };
+  document.getElementById("form").onsubmit = event => {
+    event.preventDefault();
+    say("Thank you! This is a demo page, so nothing was sent.");
+  };
+</script>
+</body>
+</html>
