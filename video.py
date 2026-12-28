@@ -77,10 +77,13 @@ def slides(test, folder):
                f"Step {number}. {line}", min(8, 1.4 + len(line) / 22))
     titles = [group["title"] for group in report["groups"][:6]]
     listed = "".join(f"<li>{escape(title)}</li>" for title in titles)
-    yield (f'<div class="card {"done" if report["done"] else ""}"><p>Open Door · Result</p>'
-           f'<h1>{escape(report["verdict"])}</h1><p>{escape(ending["title"])}</p>'
+    story = report["story"] if ending.get("small") else ""
+    note = f'<p>{escape(story)}</p><p style="font-size:19px">{escape(ending["title"])}.</p>' if story else (
+        f'<p>{escape(ending["title"])}</p>')
+    yield (f'<div class="card {"done" if report["done"] else ""}"{' style="padding-top:36px"' if story else ''}><p>Open Door · Result</p>'
+           f'<h1>{escape(report["verdict"])}</h1>{note}'
            f'<p>{escape(report["problems_title"])}</p><ul>{listed}</ul></div>',
-           ". ".join([f"Result: {report['verdict']}", ending["title"], report["problems_title"], *titles]) + ".", 6)
+           ". ".join([f"Result: {report['verdict']}", *([story.rstrip(".")] if story else []), ending["title"], report["problems_title"], *titles]) + ".", max(6, len(story) / 18))
 
 
 async def draw(test, folder, work, spoken):

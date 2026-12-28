@@ -85,6 +85,7 @@ Open Door is a quick first check for these problems, not a full accessibility au
 - When answering questions, Gemini gets only the report. Text that came from the tested website is kept in a separate block marked as data, and Gemini is told never to follow instructions inside it.
 - Only the visitor who started a test can watch it. Everyone else sees "A test is running", with no pictures or steps.
 - Nothing is saved unless you tick "Save this test". A saved test gets a link that can't be guessed, only the browser that saved it can delete it, and it is deleted after 30 days.
+- If the AI never gave its own account of a screen reader recording, the ending is written by code from the recorded steps and the code checks, and anything they don’t show is left out.
 - "Watch a recorded test" shows only recordings chosen by the site's owner with `python pick_recording.py`.
 
 ## Run it locally

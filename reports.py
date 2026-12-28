@@ -4,6 +4,7 @@ The web page, the video, the offline replay and the chat all use these words, so
 always agree.
 """
 from endings import why_it_ended
+from retell import ended_after, needs_retelling, retell
 from unseen import REASONS
 
 LABELS = {"screen-reader": "Screen reader", "keyboard": "Keyboard only", "low-vision": "Low vision"}
@@ -39,6 +40,18 @@ def verdict(test):
         return "The AI never tried the task, so we can’t say whether a blind visitor could finish it"
     result = f"blind visitor {'could' if done else 'could not'} finish this task"
     return f"The AI reports that a {result}" if test.get("real_site") else f"A {result}"
+
+
+def story_of(test):
+    """What happened: the AI's own account, or for a recording without one, what its steps and the checks show."""
+    return retell(test) if needs_retelling(test) else test["report"]["story"]
+
+
+def ending_of(test):
+    """Why the test ended. A small ending is only a note under the results, which already tell the story."""
+    if needs_retelling(test):
+        return {"kind": "recorded", "title": ended_after(test), "text": "", "next": "", "small": True}
+    return why_it_ended(test)
 
 
 def present_step(step, number):
@@ -146,7 +159,7 @@ def present_report(test, steps):
     return {
         "done": bool(report["done"]),
         "verdict": verdict(test),
-        "story": report["story"],
+        "story": story_of(test),
         "source": _source(test),
         "key_step": report.get("key_step"),
         "caption": _caption(test, steps),
@@ -162,10 +175,11 @@ def present(test):
     persona = persona_of(test)
     shown = {
         "persona": persona, "who": LABELS[persona], "site": test.get("site"),
-        "limit": test["limit"] if "limit" in test else 40,  # recorded before tests had their own limit
+        # A recording is over, so only the steps it has matter.
+        "limit": None if test.get("recorded_on") else test["limit"],
         "title": test["title"], "task": test["task"], "steps": steps,
         "report": present_report(test, steps) if test.get("report") else None,
-        "ending": why_it_ended(test),
+        "ending": ending_of(test),
     }
     if test.get("recorded_on"):
         shown["recorded_on"] = test["recorded_on"]

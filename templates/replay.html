@@ -34,10 +34,13 @@ pre { padding: .7rem 1rem; background: #f1ebe0; white-space: pre-wrap; font: .9r
       <dt>Date</dt><dd>{{ test.recorded_on }}</dd>
     </dl>
     <p>{{ report.story }}</p>
+    {% if test.ending.small %}<p><small>{{ test.ending.title }}.</small></p>{% endif %}
     <p>{{ report.source }}</p>
+    {% if not test.ending.small %}
     <h3>{{ test.ending.title }}</h3>
     <p>{{ test.ending.text }}</p>
     <p>What to try next: {{ test.ending.next }}</p>
+    {% endif %}
   </section>
   <section aria-labelledby="fix">
     <h2 id="fix">{{ report.problems_title }}</h2>

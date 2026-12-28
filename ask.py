@@ -17,7 +17,7 @@ import time
 
 from agent import reserve_gemini_turn
 from endings import why_it_ended
-from reports import verdict
+from reports import story_of, verdict
 
 ASK_LIMIT = 10  # questions for each report, for each visitor
 MAX_QUESTION = 300  # characters
@@ -112,7 +112,7 @@ def report_parts(test):
 
     website = {"website": test.get("title"), "task": test.get("task")}
     if persona == "screen-reader":
-        website["ai_tester_notes"] = report.get("story")
+        website["ai_tester_notes"] = story_of(test)
         if report.get("stuck_on"):
             website["message_still_showing_when_stuck"] = report["stuck_on"]
     website["problem_details"] = [{

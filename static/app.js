@@ -358,7 +358,11 @@ function showProblems({groups, problems_title, problems_note}) {
 }
 
 // Every test that ends says why, and what to try next.
-function showEnding({kind, title, text, next}) {
+// A recording can have a small ending instead: one line under its story.
+function showEnding({kind, title, text, next, small}) {
+  $("ended-note").textContent = small ? `${title}.` : "";
+  $("ended-note").hidden = !small;
+  if (small) return void ($("ending").hidden = true);
   $("ending").className = `card ending ${kind === "finished" ? "done" : ""}`;
   $("ending-title").textContent = title;
   $("ending-text").textContent = text;
@@ -390,7 +394,7 @@ async function showEnd(test, still) {
   $("verdict-card").classList.toggle("done", report.done);
   $("story").textContent = report.story;
   $("checked-by").textContent = report.source;
-  $("counter").textContent = `${steps.length} steps in total`;
+  $("counter").textContent = `${test.steps.length} step${test.steps.length === 1 ? "" : "s"}`;
   const pictured = steps.length > 0 && await showPicture($("key-screen"), $("key-outline"), $("key-note"), test.pictures, report.key_step);
   if (player !== me) return;
   $("key-figure").hidden = !pictured;
@@ -405,7 +409,7 @@ async function showEnd(test, still) {
   setupAsk(test.report_key);
   if (still) return;
   $("status").textContent = `${test.ending.title}. ${report.verdict}. The results are below.`;
-  bringIntoView($("ending"));
+  bringIntoView($(test.ending.small ? "results" : "ending"));
 }
 
 // Plays a finished test again from its first step.
