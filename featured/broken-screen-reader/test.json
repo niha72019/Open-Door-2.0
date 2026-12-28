@@ -1,0 +1,744 @@
+{
+ "site": "broken",
+ "persona": "screen-reader",
+ "limit": 60,
+ "title": "Our example: a blanket charity with hidden problems",
+ "task": "Request 2 blankets",
+ "real_site": false,
+ "goal": "Request 2 blankets. Name: Asha. Deliver to: Sector 12 bus stop.",
+ "recorded_on": "27 December 2026",
+ "steps": [
+  {
+   "action": "pressed Tab",
+   "heard": "button, NO NAME",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.423193359375,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "link, Home",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.01875,
+    "top": 0.02,
+    "width": 0.03350830078125,
+    "height": 0.02625
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "link, About us",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.0713134765625,
+    "top": 0.02,
+    "width": 0.049853515625,
+    "height": 0.02625
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, NO NAME",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.28125,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, NO NAME",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.3522216796875,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Shift+Tab",
+   "heard": "button, NO NAME",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.28125,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Shift+Tab",
+   "heard": "link, About us",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.0713134765625,
+    "top": 0.02,
+    "width": 0.049853515625,
+    "height": 0.02625
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Shift+Tab",
+   "heard": "link, Home",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.01875,
+    "top": 0.02,
+    "width": 0.03350830078125,
+    "height": 0.02625
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Shift+Tab",
+   "heard": "button, NO NAME",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.423193359375,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Enter",
+   "heard": "button, NO NAME. Message: Request form opened.",
+   "alert": false,
+   "landmark": "a message",
+   "box": {
+    "left": 0.423193359375,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "link, Home",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.01875,
+    "top": 0.02,
+    "width": 0.03350830078125,
+    "height": 0.02625
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "link, About us",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.0713134765625,
+    "top": 0.02,
+    "width": 0.049853515625,
+    "height": 0.02625
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, NO NAME",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.28125,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, NO NAME",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.3522216796875,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "text box, NO NAME",
+   "alert": false,
+   "landmark": "a text box",
+   "box": {
+    "left": 0.28125,
+    "top": 0.53908203125,
+    "width": 0.4375,
+    "height": 0.0525
+   },
+   "picture": true
+  },
+  {
+   "action": "typed 'Asha'",
+   "heard": "text box, NO NAME, contains 'Asha'",
+   "alert": false,
+   "landmark": "a text box",
+   "box": {
+    "left": 0.28125,
+    "top": 0.53908203125,
+    "width": 0.4375,
+    "height": 0.0525
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "text box, NO NAME",
+   "alert": false,
+   "landmark": "a text box",
+   "box": {
+    "left": 0.28125,
+    "top": 0.63533203125,
+    "width": 0.4375,
+    "height": 0.0525
+   },
+   "picture": true
+  },
+  {
+   "action": "typed '2'",
+   "heard": "text box, NO NAME, contains '2'",
+   "alert": false,
+   "landmark": "a text box",
+   "box": {
+    "left": 0.28125,
+    "top": 0.63533203125,
+    "width": 0.4375,
+    "height": 0.0525
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, Send request",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.28125,
+    "top": 0.86908203125,
+    "width": 0.108740234375,
+    "height": 0.0575
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Enter",
+   "heard": "button, Send request. Message: Please choose how many blankets.",
+   "alert": true,
+   "landmark": "a message",
+   "box": {
+    "left": 0.28125,
+    "top": 0.86908203125,
+    "width": 0.108740234375,
+    "height": 0.0575
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Shift+Tab",
+   "heard": "text box, NO NAME, contains '2'",
+   "alert": false,
+   "landmark": "a text box",
+   "box": {
+    "left": 0.28125,
+    "top": 0.63533203125,
+    "width": 0.4375,
+    "height": 0.0525
+   },
+   "picture": true
+  },
+  {
+   "action": "typed '2 blankets'",
+   "heard": "text box, NO NAME, contains '2 blankets'",
+   "alert": false,
+   "landmark": "a text box",
+   "box": {
+    "left": 0.28125,
+    "top": 0.63533203125,
+    "width": 0.4375,
+    "height": 0.0525
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, Send request",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.28125,
+    "top": 0.86908203125,
+    "width": 0.108740234375,
+    "height": 0.0575
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Enter",
+   "heard": "button, Send request",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.28125,
+    "top": 0.86908203125,
+    "width": 0.108740234375,
+    "height": 0.0575
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "Top of page. Warm Streets blanket drive",
+   "alert": false,
+   "landmark": "the top of the page",
+   "box": null,
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, NO NAME",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.423193359375,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "link, Home",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.01875,
+    "top": 0.02,
+    "width": 0.03350830078125,
+    "height": 0.02625
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "link, About us",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.0713134765625,
+    "top": 0.02,
+    "width": 0.049853515625,
+    "height": 0.02625
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, NO NAME",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.28125,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, NO NAME",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.3522216796875,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "text box, NO NAME, contains 'Asha'",
+   "alert": false,
+   "landmark": "a text box",
+   "box": {
+    "left": 0.28125,
+    "top": 0.53908203125,
+    "width": 0.4375,
+    "height": 0.0525
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "text box, NO NAME, contains '2 blankets'",
+   "alert": false,
+   "landmark": "a text box",
+   "box": {
+    "left": 0.28125,
+    "top": 0.63533203125,
+    "width": 0.4375,
+    "height": 0.0525
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, Send request",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.28125,
+    "top": 0.86908203125,
+    "width": 0.108740234375,
+    "height": 0.0575
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "Top of page. Warm Streets blanket drive",
+   "alert": false,
+   "landmark": "the top of the page",
+   "box": null,
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, NO NAME",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.423193359375,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Enter",
+   "heard": "button, NO NAME. Message: Please choose how many blankets. Request form opened.",
+   "alert": false,
+   "landmark": "a message",
+   "box": {
+    "left": 0.423193359375,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "link, Home",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.01875,
+    "top": 0.02,
+    "width": 0.03350830078125,
+    "height": 0.02625
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "link, About us",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.0713134765625,
+    "top": 0.02,
+    "width": 0.049853515625,
+    "height": 0.02625
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, NO NAME",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.28125,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, NO NAME",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.3522216796875,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "text box, NO NAME, contains 'Asha'",
+   "alert": false,
+   "landmark": "a text box",
+   "box": {
+    "left": 0.28125,
+    "top": 0.53908203125,
+    "width": 0.4375,
+    "height": 0.0525
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "text box, NO NAME, contains '2 blankets'",
+   "alert": false,
+   "landmark": "a text box",
+   "box": {
+    "left": 0.28125,
+    "top": 0.63533203125,
+    "width": 0.4375,
+    "height": 0.0525
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, Send request",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.28125,
+    "top": 0.86908203125,
+    "width": 0.108740234375,
+    "height": 0.0575
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "Top of page. Warm Streets blanket drive",
+   "alert": false,
+   "landmark": "the top of the page",
+   "box": null,
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, NO NAME",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.423193359375,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "link, Home",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.01875,
+    "top": 0.02,
+    "width": 0.03350830078125,
+    "height": 0.02625
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "link, About us",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.0713134765625,
+    "top": 0.02,
+    "width": 0.049853515625,
+    "height": 0.02625
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, NO NAME",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.28125,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Tab",
+   "heard": "button, NO NAME",
+   "alert": false,
+   "landmark": null,
+   "box": {
+    "left": 0.3522216796875,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "picture": true
+  },
+  {
+   "action": "pressed Enter",
+   "heard": "button, NO NAME. Message: Please choose how many blankets. Calling is switched off on this test page.",
+   "alert": false,
+   "landmark": "a message",
+   "box": {
+    "left": 0.3522216796875,
+    "top": 0.41408203125,
+    "width": 0.06129150390625,
+    "height": 0.08125
+   },
+   "picture": true
+  }
+ ],
+ "report": {
+  "done": false,
+  "ended": "silent",
+  "stuck_on": null,
+  "tried_all": false,
+  "minutes": 5,
+  "ai": {
+   "model": "gemini-3.1-flash-lite",
+   "fallback": null,
+   "from_step": null
+  },
+  "story": "The AI typed Asha and 2 blankets into the form fields. The last thing it heard was \"Please choose how many blankets. Calling is switched off on this test page.\"",
+  "key_step": 20,
+  "key_step_is_alert": true,
+  "groups": [
+   {
+    "kind": "button-name",
+    "title": "3 buttons have no name",
+    "why": "A screen reader just says “button”. A blind visitor has to press it and hope.",
+    "how": "Give each button a short name that says what it does.",
+    "items": [
+     {
+      "kind": "button-name",
+      "name": "Share",
+      "problem": "A button has no name. A blind person hears only \"button\" and cannot tell what it does. Its code suggests the name \"Share\"; please check that this is right.",
+      "html": "<button id=\"share\"><span aria-hidden=\"true\">📤</span></button>",
+      "fixed_html": "<button id=\"share\" aria-label=\"Share\"><span aria-hidden=\"true\">📤</span></button>"
+     },
+     {
+      "kind": "button-name",
+      "name": "Call",
+      "problem": "A button has no name. A blind person hears only \"button\" and cannot tell what it does. Its code suggests the name \"Call\"; please check that this is right.",
+      "html": "<button id=\"call\"><span aria-hidden=\"true\">📞</span></button>",
+      "fixed_html": "<button id=\"call\" aria-label=\"Call\"><span aria-hidden=\"true\">📞</span></button>"
+     },
+     {
+      "kind": "button-name",
+      "name": "Request",
+      "problem": "A button has no name. A blind person hears only \"button\" and cannot tell what it does. Its code suggests the name \"Request\"; please check that this is right.",
+      "html": "<button id=\"request\" tabindex=\"1\"><span aria-hidden=\"true\">🛏️</span></button>",
+      "fixed_html": "<button id=\"request\" tabindex=\"1\" aria-label=\"Request\"><span aria-hidden=\"true\">🛏️</span></button>"
+     }
+    ]
+   },
+   {
+    "kind": "box-label",
+    "title": "2 text boxes have no label",
+    "why": "A screen reader just says “text box”. A blind visitor can’t tell what to type, so their details may end up in the wrong place.",
+    "how": "Connect a label to each box so its name is read aloud.",
+    "items": [
+     {
+      "kind": "box-label",
+      "name": "Your name",
+      "problem": "The box next to \"Your name\" has no label connected to it. A blind person hears only \"text box\" and cannot tell what to type.",
+      "html": "<input id=\"name\">",
+      "fixed_html": "<input id=\"name\" aria-label=\"Your name\">"
+     },
+     {
+      "kind": "box-label",
+      "name": "Where should we deliver?",
+      "problem": "The box next to \"Where should we deliver?\" has no label connected to it. A blind person hears only \"text box\" and cannot tell what to type.",
+      "html": "<input id=\"place\">",
+      "fixed_html": "<input id=\"place\" aria-label=\"Where should we deliver?\">"
+     }
+    ]
+   },
+   {
+    "kind": "mouse-only",
+    "title": "3 items only work with a mouse",
+    "why": "The Tab key skips over them. Anyone using a keyboard or screen reader can’t choose them at all.",
+    "how": "Turn them into real buttons, which work with a mouse, a keyboard and a screen reader.",
+    "items": [
+     {
+      "kind": "mouse-only",
+      "name": "1",
+      "problem": "\"1\" (under \"How many blankets?\") only works with a mouse. The Tab key skips it, so a person using a keyboard or screen reader cannot choose it.",
+      "html": "<div class=\"choice\" data-count=\"1\">1</div>",
+      "fixed_html": "<button type=\"button\" class=\"choice\" data-count=\"1\">1</button>"
+     },
+     {
+      "kind": "mouse-only",
+      "name": "2",
+      "problem": "\"2\" (under \"How many blankets?\") only works with a mouse. The Tab key skips it, so a person using a keyboard or screen reader cannot choose it.",
+      "html": "<div class=\"choice\" data-count=\"2\">2</div>",
+      "fixed_html": "<button type=\"button\" class=\"choice\" data-count=\"2\">2</button>"
+     },
+     {
+      "kind": "mouse-only",
+      "name": "3",
+      "problem": "\"3\" (under \"How many blankets?\") only works with a mouse. The Tab key skips it, so a person using a keyboard or screen reader cannot choose it.",
+      "html": "<div class=\"choice\" data-count=\"3\">3</div>",
+      "fixed_html": "<button type=\"button\" class=\"choice\" data-count=\"3\">3</button>"
+     }
+    ]
+   }
+  ]
+ }
+}
