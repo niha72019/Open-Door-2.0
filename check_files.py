@@ -3,12 +3,13 @@
 Run:  python check_files.py "demo-site/**/*.html"
 
 In the action, the patterns come from OPEN_DOOR_FILES, one on each line. The report
-goes to the job summary, or to the screen when run by hand. The exit code is 1 if there
-are problems, if a check could not finish, or if no files match.
+goes to the job summary, or to the screen when run by hand. OPEN_DOOR_RESULT names a file for
+the words of the pull request's comment. The exit code is 1 if there are problems, if a check could not finish, or if no files match.
 """
 import asyncio
 import glob
 import html
+import json
 import os
 import re
 import sys
@@ -125,6 +126,44 @@ def summary_of(pages):
     return text
 
 
+# What fix_files.py has rules for. The order can be fixed only if a tabindex caused it.
+FIXABLE = {"button-name", "link-name", "box-label", "mouse-only", "unreachable", "focus-hidden", "contrast"}
+PLACEHOLDER = re.compile(r"""=\s*["']TODO: describe this """)
+LISTED = 50  # problems in the comment; the rest are in the summary
+
+
+def comment_of(pages):
+    """The pull request's comment, in plain words."""
+    lines, total, by_hand, placeholders = [], 0, 0, 0
+    for name, results in pages.items():
+        found = problems_in(results)
+        placeholders += len(PLACEHOLDER.findall(Path(name).read_text(encoding="utf-8", errors="replace")))
+        if found or any(error for _, _, error in results):
+            lines += ["", f"**{plain(name)}**", ""]
+        for visitor, group, item in found:
+            total += 1
+            can_fix = group["kind"] in FIXABLE or group["kind"] == "order" and "tabindex" in item["problem"]
+            by_hand += not can_fix
+            if total <= LISTED:
+                lines.append(f"- **{visitor}:** {plain(item['problem'])}{'' if can_fix else ' *(Needs a person.)*'}")
+        lines += [f"- **{visitor}:** ⚠️ this check could not finish." for visitor, _, error in results if error]
+    if total > LISTED:
+        lines += ["", f"And {total - LISTED} more, listed in the check’s summary."]
+    unfinished = any(error for results in pages.values() for _, _, error in results)
+    heading = (f"❌ Open Door found {count_of(total)}" if total else "⚠️ Open Door could not finish every check" if unfinished
+               else "✅ Open Door found no problems")
+    if not total and not unfinished:
+        lines = ["", f"It checked {count_of(len(pages), 'page')} for a screen reader user, a keyboard-only visitor "
+                     "and a visitor with low vision."]
+    if placeholders:
+        lines += ["", f"✋ {count_of(placeholders, 'placeholder')} starting “TODO: describe this” still need"
+                      f"{'s' if placeholders == 1 else ''} a person’s own words. The checks can’t tell them from real names."]
+    if total and by_hand < total:
+        rest = "" if not by_hand else " The ones marked “Needs a person” will stay."
+        lines += ["", f"**Comment `/open-door fix` and I’ll fix them.**{rest}"]
+    return "\n".join([f"### {heading}", *lines])
+
+
 def annotate(message, name=None):
     """An error on the run's page and, for a file, on the pull request."""
     def safe(text, extra=""):
@@ -158,6 +197,9 @@ def main():
                     message = f"{visitor}: this check could not finish. {error}"
                     annotate(message, name) if on_github else print("  !", message)
         summary = summary_of(pages)
+    if os.environ.get("OPEN_DOOR_RESULT"):
+        body = comment_of(pages) if pages else f"### ⚠️ Open Door had nothing to check\n\n{plain(message)}"
+        Path(os.environ["OPEN_DOOR_RESULT"]).write_text(json.dumps({"body": body}), encoding="utf-8")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as file:
             file.write(summary)

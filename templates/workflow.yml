@@ -8,21 +8,11 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  checks: write
 
 jobs:
-  check:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-      - uses: niha72019/Open-Door-2.0@main
-        with:
-          files: site/**/*.html
-
-  fix:
-    if: github.event_name == 'issue_comment'
-    uses: niha72019/Open-Door-2.0/.github/workflows/open-door-fix.yml@main
+  open-door:
+    name: Open Door
+    uses: niha72019/Open-Door-2.0/.github/workflows/open-door-pull-request.yml@main
     with:
       files: site/**/*.html

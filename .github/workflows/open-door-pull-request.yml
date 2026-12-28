@@ -1,0 +1,210 @@
+name: Open Door for pull requests
+
+# Used by open-door.yml here, and by workflows in other repositories. It checks the pages,
+# keeps one comment on the pull request up to date, and commits fixes when someone asks.
+on:
+  workflow_call:
+    inputs:
+      files:
+        description: Which HTML files to check and fix, such as "site/**/*.html". Put each pattern on its own line.
+        type: string
+        required: true
+
+env:
+  FILES: ${{ inputs.files }}
+  REPO: ${{ github.repository }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  # ---- When the pages change ----
+
+  check:
+    name: Accessibility check
+    if: github.event_name != 'issue_comment'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The pages' own scripts run in the browser here, so this job can only read.
+    permissions:
+      contents: read
+    steps:
+      - name: Get Open Door's own code, from its main branch
+        uses: actions/checkout@v7
+        with:
+          repository: niha72019/Open-Door-2.0
+          ref: main
+          path: open-door
+          persist-credentials: false
+
+      - name: Get the pages, only to read
+        uses: actions/checkout@v7
+        with:
+          path: site
+          persist-credentials: false
+
+      - name: Install Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install what the checks need
+        run: |
+          python -m pip install --quiet --disable-pip-version-check -r open-door/requirements-checks.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Check the pages
+        working-directory: site
+        env:
+          OPEN_DOOR_FILES: ${{ inputs.files }}
+          OPEN_DOOR_RESULT: ../result.json
+        run: python ../open-door/check_files.py
+
+      - name: Pass the result on
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: open-door-result
+          path: result.json
+          retention-days: 1
+
+  comment:
+    name: Update the comment
+    needs: check
+    # GitHub doesn't let a pull request from a fork write comments.
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Get Open Door's own code, from its main branch
+        uses: actions/checkout@v7
+        with:
+          repository: niha72019/Open-Door-2.0
+          ref: main
+          persist-credentials: false
+
+      - name: Get the result
+        uses: actions/download-artifact@v8
+        continue-on-error: true  # without one, the comment says the check could not finish
+        with:
+          name: open-door-result
+          path: result
+
+      - name: Write the comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 conversation.py status result/result.json
+
+  # ---- When someone comments /open-door fix ----
+
+  start:
+    name: Start the fixes
+    if: >-
+      github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/open-door fix') &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    outputs:
+      go: ${{ steps.say.outputs.go }}
+      sha: ${{ steps.say.outputs.sha }}
+    steps:
+      - name: Get Open Door's own code, from its main branch
+        uses: actions/checkout@v7
+        with:
+          repository: niha72019/Open-Door-2.0
+          ref: main
+          persist-credentials: false
+
+      - name: Say that it started
+        id: say
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.issue.number }}
+        run: python3 conversation.py start
+
+  fix:
+    name: Fix the pages and check them again
+    needs: start
+    if: needs.start.outputs.go == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The pages' own scripts run in the browser here, so this job can only read.
+    permissions:
+      contents: read
+    steps:
+      - name: Get Open Door's own code, from its main branch
+        uses: actions/checkout@v7
+        with:
+          repository: niha72019/Open-Door-2.0
+          ref: main
+          path: open-door
+          persist-credentials: false
+
+      - name: Get the pull request's pages, only to read
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.start.outputs.sha }}
+          path: site
+          persist-credentials: false
+
+      - name: Install Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install what the checks need
+        run: |
+          python -m pip install --quiet --disable-pip-version-check -r open-door/requirements-checks.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Fix the pages and check them again
+        run: python open-door/fix_files.py site fixes.json "$FILES"
+
+      - name: Pass the fixes on
+        uses: actions/upload-artifact@v7
+        with:
+          name: open-door-fixes
+          path: fixes.json
+          retention-days: 1
+
+  commit:
+    name: Commit the fixes and report the result
+    needs: [start, fix]
+    if: "!cancelled() && needs.start.outputs.go == 'yes'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Contents for the commit, pull-requests for the comment, and checks for the green tick.
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: write
+    steps:
+      - name: Get Open Door's own code, from its main branch
+        uses: actions/checkout@v7
+        with:
+          repository: niha72019/Open-Door-2.0
+          ref: main
+          persist-credentials: false
+
+      - name: Get the fixes
+        uses: actions/download-artifact@v8
+        continue-on-error: true  # without any, the comment says so
+        with:
+          name: open-door-fixes
+          path: fixes
+
+      - name: Commit the fixes and update the comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.issue.number }}
+          SHA: ${{ needs.start.outputs.sha }}
+        run: python3 conversation.py finish fixes/fixes.json

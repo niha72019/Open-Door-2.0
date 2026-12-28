@@ -3,7 +3,7 @@
 Run:  python fix_files.py SITE_FOLDER OUTPUT_FILE "demo-site/**/*.html"
 
 SITE_FOLDER is only read: apart from a marked copy of the page being checked, which is
-deleted again, nothing in it changes. The fixed pages and a report, for publish_fix.py,
+deleted again, nothing in it changes. The fixed pages and a report, for conversation.py,
 go into OUTPUT_FILE. The checks run again on each fixed page, and a page that got worse
 is left as it was.
 
@@ -27,8 +27,9 @@ from safety import PastedPage, address_of, open_browser, open_page
 from source import MARK, Source, apply, attribute, change_tag, without_marks
 
 GUESSED = "Guessed: please check"
-LONGEST_BODY = 60_000  # GitHub allows 65,536 characters
+LONGEST_BODY = 55_000  # GitHub allows 65,536 characters
 MOST_FIXES = 400  # for one page, so a huge page can't take for ever
+LISTED = 50  # lines in each list of the comment
 PASTED_SECONDS = 240  # the longest a pasted page may take
 RENAME = {"div", "span", "p", "a", "b", "i", "em", "strong", "section", "article"}  # can simply become a button
 WRAP = {"li", "td", "th", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6", "figure", "figcaption"}  # get one inside
@@ -515,7 +516,7 @@ def fix_in_new_process(html):
     return json.loads(done.stdout.splitlines()[-1]) if done.returncode == 0 and done.stdout else None
 
 
-# ---- The pull request's words ----
+# ---- The words of the pull request's comment ----
 
 def table(before, after):
     lines = ["| Page | Visitor | Before | After |", "| --- | --- | --- | --- |"]
@@ -531,47 +532,51 @@ def table(before, after):
 
 
 def describe(fixes, before, after, skipped):
-    """The pull request's description, as Markdown."""
-    left = {name: problems_in(results) for name, results in after.items()}
+    """What was fixed and what is left, as Markdown. conversation.py adds the commit around it."""
+    left = [(name, visitor, item["problem"]) for name, results in after.items()
+            for visitor, _, item in problems_in(results)]
     unfinished = [name for name, results in after.items() if any(error for _, _, error in results)]
-    was, now = sum(len(problems_in(r)) for r in before.values()), sum(map(len, left.values()))
     everything = [(name, fix) for name, listed in fixes.items() for fix in listed]
     guessed = [(name, fix) for name, fix in everything if fix.get("guess")]
     todo = [(name, fix) for name, fix in everything if fix.get("todo")]
 
-    lines = [f"Open Door made {len(everything)} fix{'' if len(everything) == 1 else 'es'} with rules only, and no AI. "
-             f"The checks found **{count_of(was)} before** and **{count_of(now)} after**.", ""]
-    if todo:
-        lines += ["### ✋ A person needs to write these", "", "There was no reliable clue, so a placeholder is in the "
-                  "code. The checks can’t tell a placeholder from a real name, so please replace each one before merging.", ""]
-        lines += [f"- {plain(name)}: {plain(fix['todo'])}" for name, fix in todo] + [""]
+    def flag(fix):
+        return f" *({GUESSED})*" if fix.get("guess") else " *(Needs a person)*" if fix.get("todo") else ""
+
+    def some(items, words):
+        extra = [f"- And {len(items) - LISTED} more."] if len(items) > LISTED else []
+        return [words(*item) for item in items[:LISTED]] + extra + [""]
+    lines = []
+    if everything:
+        lines += ["**What was fixed**", ""] + some(everything, lambda name, fix: f"- {plain(fix['what'])}{flag(fix)}")
     if guessed:
-        lines += [f"### 🔎 {GUESSED}", "", "| Page | Name | Guessed from |", "| --- | --- | --- |"]
-        lines += [f"| {plain(name)} | {plain(fix['guess'])} | {plain(fix['clue'])} |" for name, fix in guessed] + [""]
-    if now or unfinished or skipped:
-        lines += ["### ⚠️ Still to do by hand", ""]
-        lines += [f"- {plain(name)}, {visitor.lower()}: {plain(item['problem'])}"
-                  for name, found in left.items() for visitor, _, item in found]
+        lines += [f"**🔎 {GUESSED}**", ""] + some(guessed, lambda name, fix:
+                                                  f"- “{plain(fix['guess'])}” was guessed from {plain(fix['clue'])}, in {plain(name)}")
+    if todo:
+        lines += ["**✋ A person needs to write these**", "", "There was no reliable clue, so a placeholder is in the code. "
+                  "The checks can’t tell a placeholder from a real name, so please replace each one.", ""]
+        lines += some(todo, lambda name, fix: f"- “{plain(fix['todo'])}” in {plain(name)}")
+    if left or unfinished or skipped:
+        lines += ["**⚠️ Still to do by hand**", ""]
+        lines += [f"- {plain(name)}: not fixed. {plain(reason)}" for name, reason in skipped.items()]
         lines += [f"- {plain(name)}: a check could not finish." for name in unfinished]
-        lines += [f"- {plain(name)}: not fixed. {plain(reason)}" for name, reason in skipped.items()] + [""]
-    lines += ["### Check results", "", *table(before, after), ""]
+        lines += some(left, lambda name, visitor, problem: f"- {plain(name)}, {visitor.lower()}: {plain(problem)}")
+    lines += ["<details><summary>Results for each visitor, and the code before and after</summary>", "", *table(before, after), ""]
     if any(fix["kind"] == "image" for _, fix in everything):
         lines += ["The checks don’t count images with no description, so those fixes don’t change the numbers above.", ""]
-
-    ending = ["---", "Please look at the page before merging. Styles are added inside each HTML page, because Open Door "
-                     "changes only HTML files."]
-    lines += ["### Every fix", ""]
     for number, (name, fix) in enumerate(everything, 1):
-        flag = f" ({GUESSED})" if fix.get("guess") else " (needs a person)" if fix.get("todo") else ""
-        part = [f"**{number}. {plain(fix['what'])}**{flag}", "", f"{plain(name)}. **Why:** {plain(WHY[fix['kind']])}", "",
+        part = [f"**{number}. {plain(fix['what'])}**{flag(fix)}", "", f"{plain(name)}. **Why:** {plain(WHY[fix['kind']])}", "",
                 "Before:", "", code_block(without_marks(fix["before"])), "",
                 "After:", "", code_block(without_marks(fix["after"])), ""]
         if len("\n".join(lines + part)) > LONGEST_BODY:
-            lines += [f"The other {len(everything) - number + 1} are in this pull request’s changed files, "
-                      "because the list is too long for GitHub.", ""]
+            lines += [f"The other {len(everything) - number + 1} are in the commit, because the list is too long for GitHub.", ""]
             break
         lines += part
-    return "\n".join(lines + ending)
+    lines += ["</details>"]
+    if everything:
+        lines += ["", "Please look at the page before merging. Styles are added inside each HTML page, because Open Door changes "
+                      "only HTML files."]
+    return "\n".join(lines)
 
 
 async def main(folder, output, patterns):
@@ -597,7 +602,10 @@ async def main(folder, output, patterns):
         if fixed != page.original:
             files[name] = fixed
         print(f"  {count_of(len(problems_in(before[name])))} before, {count_of(len(problems_in(after[name])))} after")
-    report = {"files": files, "body": describe(fixes, before, after, skipped) if names else
+    total = {when: sum(len(problems_in(results)) for results in pages.values())
+             for when, pages in (("was", before), ("now", after))}
+    clean = not total["now"] and not skipped and not any(error for results in after.values() for _, _, error in results)
+    report = {"files": files, **total, "clean": clean, "body": describe(fixes, before, after, skipped) if names else
               "No HTML files in this pull request match, so there was nothing to fix."}
     Path(output).write_text(json.dumps(report), encoding="utf-8")
 

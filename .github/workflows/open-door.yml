@@ -2,26 +2,26 @@ name: Open Door
 
 on:
   push:
+    branches: [main]
     paths:
       - "demo-site/**"
   pull_request:
     paths:
       - "demo-site/**"
+  # GitHub always takes this file from the main branch for comments, never from the pull request.
+  issue_comment:
+    types: [created]
 
+# The most any job can have. Each job asks for less.
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
+  checks: write
 
 jobs:
-  accessibility:
-    name: Accessibility check
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Get the code
-        uses: actions/checkout@v7
-
-      - name: Check the demo site
-        uses: ./
-        with:
-          # Only the demo site. pages/ has mistakes on purpose, so it is never checked here.
-          files: demo-site/**/*.html
+  open-door:
+    name: Open Door
+    uses: ./.github/workflows/open-door-pull-request.yml
+    with:
+      # Only the demo site. pages/ has mistakes on purpose, so it is never checked here.
+      files: demo-site/**/*.html

@@ -134,26 +134,25 @@
 <section id="developers" class="developers" aria-labelledby="developers-title">
   <div class="wrap">
     <h2 id="developers-title">For developers</h2>
-    <p>Open Door is also a free GitHub Action. It checks your HTML files for all three visitors on every pull request, and can fix what it finds. It uses plain code only, with no AI and no API key.</p>
+    <p>Open Door is also a free GitHub Action. It checks your HTML files for all three visitors on every pull request, and can fix what it finds, all in one comment on the pull request. It uses plain code only, with no AI and no API key.</p>
     <ol>
       <li>
         <h3>Add the workflow</h3>
-        <p>Save these lines in your repository as <code>.github/workflows/open-door.yml</code>, and change both <code>site/**/*.html</code> lines to where your pages are.</p>
+        <p>Save these lines in your repository as <code>.github/workflows/open-door.yml</code>, and change <code>site/**/*.html</code> to where your pages are.</p>
         <div class="copy">
           <button type="button" id="copy-workflow" class="secondary">Copy the workflow</button>
           <span id="copy-news" role="status"></span>
         </div>
         <pre id="workflow" tabindex="0" role="region" aria-label="Workflow lines to copy" translate="no"><code>{% include "workflow.yml" %}</code></pre>
-        <p>To let Open Door open pull requests, go to your repository’s Settings, Actions, General, and tick “Allow GitHub Actions to create and approve pull requests”.</p>
       </li>
       <li>
         <h3>Open Door checks every pull request</h3>
-        <p>If a change would make a page harder to use, the check fails and says what is wrong, why it matters and how to fix it.</p>
+        <p>If a change would make a page harder to use, the check turns red and Open Door comments with the problems in plain words. Later checks update the same comment.</p>
         {{ shot("1-check-fails.png", 1749, 1118, "The Open Door check failed", "GitHub page for a failed check on the pull request “Add a call button and tidy the sign-up button”. It lists two problems in demo-site/index.html: nothing on the screen changes when the keyboard is on the “Sign up” button, and a button has no name.") }}
       </li>
       <li>
         <h3>Comment <code>/open-door fix</code> to get the fixes</h3>
-        <p>Open Door opens a second pull request with the repairs, which you can read and merge. It works for the repository’s owner, members and collaborators.</p>
+        <p>The comment changes to “Working on it…”. Then Open Door commits the fixes to your branch, checks the pages again, and lists what it fixed, which names it guessed and how to undo it. It works for the repository’s owner, members and collaborators, but not on forks.</p>
         {{ shot("2-comment.png", 1218, 510, "The comment, and Open Door’s reply", "Pull request conversation. The owner comments “/open-door fix”, which gets an eyes reaction. The github-actions bot replies that Open Door’s fixes are ready to look at in pull request 2.") }}
         {{ shot("3-fix-pull-request.png", 1218, 1035, "The pull request with the fixes", "The fix pull request, now merged. It says Open Door made 2 fixes with rules only and no AI, with 2 problems before and 0 after. The name “Call” is listed under “Guessed: please check”, and a table shows the results for each visitor.") }}
         {{ shot("4-check-passes.png", 1749, 660, "After merging the fixes, the check passed", "GitHub page for the same pull request’s newest check, with a green tick and the status Success.") }}

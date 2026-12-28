@@ -142,22 +142,13 @@ You can also run each code check on its own, with a file or a link: `python chec
 
 ## Check pages automatically on GitHub
 
-Open Door is also a GitHub Action. It runs the code-only checks for all three visitors on your HTML files, writes each problem, why it matters and how to fix it in the job summary, and fails the job if it finds any. It uses no AI and needs no API key.
+Open Door also works inside a pull request, in one comment that it keeps up to date. It runs the code-only checks for all three visitors, with no AI and no API key.
 
-```yaml
-- uses: actions/checkout@v7
-- uses: niha72019/Open-Door-2.0@main
-  with:
-    files: site/**/*.html
-```
+1. **Add [this workflow](templates/workflow.yml)** to your repository as `.github/workflows/open-door.yml`, and change `site/**/*.html` to where your pages are. Put more than one pattern on separate lines.
+2. **Open a pull request.** Open Door comments with the problems in plain words. Later runs change the same comment.
+3. **Comment `/open-door fix`.** The comment changes to "Working on it…", then to the result: what was fixed, which names were guessed, what still needs a person, a link to the commit and how to undo it. The fixes are one commit on the pull request's own branch.
 
-Put more than one pattern on separate lines. If nothing matches, or a check can't finish, the job fails instead of passing quietly. The keyboard check stops after 80 presses of Tab, and the summary says so if a page has more.
-
-This repository uses the checks on `demo-site/`, a small accessible page for a made-up charity ([workflow](.github/workflows/open-door.yml)). To run the same checks yourself, use `python check_files.py "demo-site/**/*.html"`.
-
-### Fix them with a comment
-
-Comment `/open-door fix` on a pull request in this repository and Open Door opens a second pull request into the same branch, with the problems in `demo-site/**/*.html` fixed. It uses rules only, never AI. It can:
+The rules can:
 
 - show the keyboard focus again
 - turn mouse-only items into real buttons
@@ -166,14 +157,24 @@ Comment `/open-door fix` on a pull request in this repository and Open Door open
 - change the colour of faint text until it passes WCAG AA
 - name buttons, links and images from clues such as emoji, icon classes, ids and file names
 
-The description lists every fix with its code before and after, and the check results before and after. Names worked out from clues are marked "Guessed: please check". Where there is no reliable clue it adds a placeholder such as "TODO: describe this button", which a person has to replace: the checks can't tell it from a real name. Problems it has no rule for are listed too.
+Names worked out from clues are marked "Guessed: please check". Where there is no reliable clue it adds a placeholder such as "TODO: describe this button", which a person has to replace: the checks can't tell it from a real name.
 
-- **Who can use it:** the repository's owner, members and collaborators, and only on branches in this repository, not forks.
-- **How it stays safe:** Open Door's own code always comes from this repository's main branch. The pull request's pages are opened in a browser by a job that can only read. A second job, which never opens them, makes the new branch and pull request.
-- **In your own repository:** use [this workflow](templates/workflow.yml), which runs the checks on every pull request and answers `/open-door fix`. Change `site/**/*.html` to where your pages are.
-- **To set it up:** in Settings, Actions, General, tick "Allow GitHub Actions to create and approve pull requests". Without it, Open Door still makes the branch and comments with a link to open the pull request yourself.
+- **Who can ask for fixes:** the repository's owner, members and collaborators, and only on branches in this repository, not forks. Pull requests from forks are checked, but GitHub doesn't allow a comment on them, so look at the check's summary.
+- **How it stays safe:** Open Door's own code always comes from this repository's main branch. The pages are opened in a browser by jobs that can only read. Separate jobs, which never open them, write the comment and the commit, and accept only HTML files that match your pattern.
+- **The green check:** GitHub holds back workflow runs for commits made with its own token until someone approves them. So Open Door checks the fixed files itself, adds the result to its commit as a check, and marks the commit `skip-checks: true`. Your other workflows don't run on that commit either, but they do on the next push. If you squash the pull request, take that line out of the message.
 
-The rules are in `fix_files.py` and `clues.py`, and the workflow is [open-door-fix.yml](.github/workflows/open-door-fix.yml).
+If nothing matches, or a check can't finish, the check fails instead of passing quietly. The keyboard check stops after 80 presses of Tab, and the summary says so if a page has more.
+
+To run only the check, without a comment or fixes, use the action by itself:
+
+```yaml
+- uses: actions/checkout@v7
+- uses: niha72019/Open-Door-2.0@main
+  with:
+    files: site/**/*.html
+```
+
+This repository uses all of it on `demo-site/`, a small page for a made-up charity ([workflow](.github/workflows/open-door.yml)). To run the same checks yourself, use `python check_files.py "demo-site/**/*.html"`. The rules are in `fix_files.py` and `clues.py`, and `conversation.py` writes the comment and the commit.
 
 ## What's next
 
