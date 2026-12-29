@@ -148,17 +148,17 @@
       <li>
         <h3>Open Door checks every pull request</h3>
         <p>If a change would make a page harder to use, the check turns red and Open Door comments with the problems in plain words. Later checks update the same comment.</p>
-        {{ shot("1-check-fails.png", 1749, 1118, "The Open Door check failed", "GitHub page for a failed check on the pull request “Add a call button and tidy the sign-up button”. It lists two problems in demo-site/index.html: nothing on the screen changes when the keyboard is on the “Sign up” button, and a button has no name.") }}
+        {{ shot("1-problems.png", 1220, 490, "The check turned red, and Open Door commented with the problems", "Pull request conversation. The commit “Add a call button and tidy the sign-up button” has a red cross. Below it, a comment from the github-actions bot says Open Door found 2 problems: a button has no name, and nothing on the screen changes when the keyboard is on the “Sign up” button. It ends: Comment “/open-door fix” and I’ll fix them.") }}
       </li>
       <li>
         <h3>Comment <code>/open-door fix</code> to get the fixes</h3>
         <p>The comment changes to “Working on it…”. Then Open Door commits the fixes to your branch, checks the pages again, and lists what it fixed, which names it guessed and how to undo it. It works for the repository’s owner, members and collaborators, but not on forks.</p>
-        {{ shot("2-comment.png", 1218, 510, "The comment, and Open Door’s reply", "Pull request conversation. The owner comments “/open-door fix”, which gets an eyes reaction. The github-actions bot replies that Open Door’s fixes are ready to look at in pull request 2.") }}
-        {{ shot("3-fix-pull-request.png", 1218, 1035, "The pull request with the fixes", "The fix pull request, now merged. It says Open Door made 2 fixes with rules only and no AI, with 2 problems before and 0 after. The name “Call” is listed under “Guessed: please check”, and a table shows the results for each visitor.") }}
-        {{ shot("4-check-passes.png", 1749, 660, "After merging the fixes, the check passed", "GitHub page for the same pull request’s newest check, with a green tick and the status Success.") }}
+        {{ shot("2-fix-comment.png", 1220, 170, "One comment asks for the fixes", "A comment from the repository’s owner that says “/open-door fix”.") }}
+        {{ shot("3-fixed.png", 1220, 858, "The same Open Door comment, now with the fixes", "The github-actions bot’s comment, now edited. It says Open Door fixed this, with no problems left: 2 before and 0 after, in one commit. It named a button “Call”, marked “Guessed: please check”, and added a clear outline for the keyboard. It ends with three git lines that undo the commit.") }}
+        {{ shot("4-check-passes.png", 1800, 827, "The check on the fixed pages passed", "GitHub page for the commit “Open Door: accessibility fixes”. The Open Door accessibility check has a green tick and says 0 problems after Open Door’s fixes.") }}
       </li>
     </ol>
-    <p>See it for yourself: <a href="https://github.com/niha72019/Open-Door-2.0/pull/1">the real demo pull request on GitHub</a>.</p>
+    <p>See it for yourself: <a href="https://github.com/niha72019/Open-Door-2.0/pull/3">the real demo pull request on GitHub</a>.</p>
   </div>
 </section>
 
