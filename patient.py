@@ -5,6 +5,8 @@ Each request gets 15 seconds. If it fails, it is sent again after a wait of 2, t
 the fallback model takes over for the rest of the test.
 """
 import asyncio
+import time
+from contextlib import contextmanager
 
 import httpx
 from strands.models import Model
@@ -47,6 +49,11 @@ class PatientModel(Model):
         self.models, self.pause = models, pause
         self.using = 0
         self.on_switch = None  # called when the next model takes over
+        self.on_wait = None  # called with True when a request starts, and False when its answer is here
+        # Where the time went, in seconds: keeping our distance between requests, answers that
+        # came, requests that failed or hung, and the waits before sending those again.
+        self.spent = dict.fromkeys(["pauses", "answers", "failed", "backoff"], 0.0)
+        self.answers = self.failures = 0
 
     @property
     def name(self):
@@ -67,7 +74,24 @@ class PatientModel(Model):
         for event in await self._answer(args, kwargs):
             yield event
 
+    @contextmanager
+    def _timed(self, kind):
+        begun = time.monotonic()
+        try:
+            yield
+        finally:  # also when the test ends in the middle of it
+            self.spent[kind] += time.monotonic() - begun
+
     async def _answer(self, args, kwargs):
+        if self.on_wait:
+            self.on_wait(True)
+        try:
+            return await self._from_any_model(args, kwargs)
+        finally:
+            if self.on_wait:
+                self.on_wait(False)
+
+    async def _from_any_model(self, args, kwargs):
         while True:
             try:
                 return await self._with_retries(args, kwargs)
@@ -87,11 +111,20 @@ class PatientModel(Model):
             return [event async for event in model.stream(*args, **kwargs)]
 
         for wait in (*BACKOFF, None):
-            await asyncio.sleep(self.pause())
+            with self._timed("pauses"):
+                await asyncio.sleep(self.pause())
+            begun, kind = time.monotonic(), "failed"
             try:
-                return await asyncio.wait_for(collect(), REQUEST_SECONDS)
+                events = await asyncio.wait_for(collect(), REQUEST_SECONDS)
+                kind = "answers"
+                self.answers += 1
+                return events
             except Exception as error:
+                self.failures += 1
                 if wait is None or what_helps(error) != "retry":
                     raise
                 print(f"{self.name}: {type(error).__name__}. Trying again in {wait} seconds.")
-            await asyncio.sleep(wait)
+            finally:
+                self.spent[kind] += time.monotonic() - begun
+            with self._timed("backoff"):
+                await asyncio.sleep(wait)

@@ -153,6 +153,11 @@ function quietNews() {
   news = {told: steps.length, last: 0, timer: null};
 }
 
+// Only a live test can be waiting for the AI, and only while it has more steps to come.
+function showWaiting(me) {
+  $("ai-wait").hidden = !(me?.live && me.test.waiting && !me.final);
+}
+
 function showCounter(me) {
   const {limit} = me.test, n = steps.length;
   $("counter").textContent = !n ? "Waiting for the first step…"
@@ -263,6 +268,7 @@ function reset(test, live, still) {
   const askHadFocus = $("ask").contains(document.activeElement) || document.activeElement === $("ask-pinned");
   setupAsk(null);
   setupFix(null);
+  $("ai-wait").hidden = true;
   $("run").hidden = false;
   if (askHadFocus) $("run-title").focus({preventScroll: true});
   $("stop").hidden = !test.running;  // only whoever started a test ever sees it running

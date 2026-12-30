@@ -150,6 +150,9 @@ def run_in_background(entry, page, goal, control, person, save):
         if not isinstance(error, ConnectionError) and str(error) != "Event loop is closed":
             loop.default_exception_handler(context)
 
+    def on_wait(waiting):
+        test["waiting"] = waiting
+
     async def run():
         loop = asyncio.get_running_loop()
         loop.set_exception_handler(on_loop_error)
@@ -161,7 +164,7 @@ def run_in_background(entry, page, goal, control, person, save):
         if check:
             work = check(page, real_site=test["real_site"], on_step=on_step, pace=LIVE_PACE)
         else:
-            work = run_test(page, goal=goal, real_site=test["real_site"], on_step=on_step)
+            work = run_test(page, goal=goal, real_site=test["real_site"], on_step=on_step, on_wait=on_wait)
         try:
             return await asyncio.wait_for(work, TIME_LIMIT)
         finally:
@@ -348,7 +351,7 @@ def start_test():
     current = {
         "id": current["id"] + 1, "running": True, "site": site, "title": title, "task": task,
         "persona": persona, "limit": PERSONAS[persona]["limit"],
-        "real_site": site not in EXAMPLES, "steps": [], "report": None, "error": None, "report_key": None,
+        "real_site": site not in EXAMPLES, "steps": [], "waiting": False, "report": None, "error": None, "report_key": None,
         "ending": None, "stopping": False, "saved": None, "save_error": None,
     }
     tests[token] = entry = {"test": current, "pictures": {}, "key": key, "token": token,
@@ -395,7 +398,7 @@ def status():
         return jsonify(mine=False, running=current["running"] or one_at_a_time.locked())
     test = entry["test"]
     return jsonify(shown_as(
-        test, f"/picture/{entry['token']}", test["report_key"], mine=True, id=test["id"], running=test["running"],
+        test, f"/picture/{entry['token']}", test["report_key"], mine=True, id=test["id"], running=test["running"], waiting=test["waiting"],
         saved=test["saved"], save_error=test["save_error"]))
 
 

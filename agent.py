@@ -22,7 +22,7 @@ from checks import find_problems, print_problems
 from patient import REQUEST_SECONDS, PatientModel
 
 MAX_STEPS = 40
-MAX_SECONDS = 180
+MAX_SECONDS = 300
 SUMMARY_SECONDS = 100  # enough for every retry and then the fallback model
 DEFAULT_GEMINI = "gemini-3.5-flash-lite"
 SECONDS_BETWEEN_REQUESTS = 4.2  # the free plan can allow as few as 15 a minute
@@ -281,13 +281,27 @@ def choose_model():
     )
 
 
+def where_time_went(model, seconds, steps, switched):
+    """One line for the terminal, so that a slow test can be explained."""
+    spent = model.spent
+    page = seconds - sum(spent.values())
+    return (f"{steps} steps in {seconds:.0f}s: Gemini's {model.answers} answers {spent['answers']:.0f}s, "
+            f"our pauses between requests {spent['pauses']:.0f}s, {model.failures} failed or hung requests "
+            f"{spent['failed']:.0f}s, waits before retrying {spent['backoff']:.0f}s, using the page {page:.0f}s. "
+            f"Fallback: {f'from step {switched}' if switched else 'not used'}.")
+
+
 def print_step(step, screenshot):
     print(f"  {step['action']:<18} -> {step['heard']}")
 
 
-async def run_test(page, goal=GOAL, real_site=False, show=False, model=None, on_step=print_step):
-    """Test one page. Returns everything the results screen will need."""
-    deadline = time.monotonic() + MAX_SECONDS
+async def run_test(page, goal=GOAL, real_site=False, show=False, model=None, on_step=print_step, on_wait=None):
+    """Test one page. Returns everything the results screen will need.
+
+    on_wait is called with True while the test waits for the AI, and with False once it has answered.
+    """
+    begun = time.monotonic()
+    deadline = begun + MAX_SECONDS
     report = {"outcome": None, "explanation": None, "ended": "finished", "stuck_on": None,
               "tried_all": False, "ai": None}
     model = model or choose_model()
@@ -296,6 +310,7 @@ async def run_test(page, goal=GOAL, real_site=False, show=False, model=None, on_
         if isinstance(model, PatientModel):
             report["ai"] = {"model": model.name, "fallback": None, "from_step": None}
             model.on_switch = lambda: report["ai"].update(fallback=model.name, from_step=len(browser.log) + 1)
+            model.on_wait = on_wait
         checking = asyncio.create_task(find_problems(page, real_site=real_site))
         try:
             agent = Agent(
@@ -315,6 +330,10 @@ async def run_test(page, goal=GOAL, real_site=False, show=False, model=None, on_
                 report["ended"] = "time"
             except Exception as error:
                 raise AIUnavailable(why_ai_failed(error)) from error
+            finally:
+                if isinstance(model, PatientModel):
+                    print(where_time_went(model, time.monotonic() - begun, len(browser.log), report["ai"]["from_step"]))
+                    model.on_wait = None  # the summary comes after the last step
             # Only the example pages can prove that the task was done.
             report["succeeded"] = None if real_site else await browser.succeeded()
             report["steps"] = browser.log
