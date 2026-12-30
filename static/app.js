@@ -545,6 +545,17 @@ function setupFix(test) {
   fixedHtml = null;
   const pasted = Boolean(test?.mine) && test.site === "paste", live = test?.site === "link";
   $("fix").hidden = !pasted && !live;
+  // With problems to fix, the button stands beside the verdict. Without any, it waits further
+  // down, because the fixed copy is checked for the other two visitors as well.
+  const found = Boolean(test?.report?.groups.length);
+  if (found) {
+    $("ask-open").after($("fix-make"), $("fix-download"));
+    $("verdict-actions").after($("fix-news"));
+  } else {
+    $("fix-actions").append($("fix-make"), $("fix-download"));
+    $("fix-actions").after($("fix-news"));
+  }
+  $("fix-jump").hidden = true;
   $("fix-news").textContent = "";
   $("fix-result").hidden = true;
   $("fix-result").replaceChildren();
@@ -553,8 +564,8 @@ function setupFix(test) {
   $("fix-download").hidden = true;
   $("fix-title").textContent = pasted ? "Get a fixed copy of your page" : "Fixing a live website";
   $("fix-about").textContent = pasted
-    ? "Open Door can repair what it has rules for, with no AI, then check the page again for all three visitors. " +
-      "You’ll see every change before you download it. This usually takes a minute or two."
+    ? `Choose “Make the fixed page”${found ? " beside the result above" : ""}. Open Door repairs what it has rules for, with no AI, ` +
+      "then checks the page again for all three visitors. Every change is shown here, before and after."
     : "Open Door can’t change a live website, so there is no fixed page to download. The fixes are listed in this " +
       "report for whoever looks after the site. If it’s your page, paste its HTML in Step 1 to get a fixed copy.";
 }
@@ -635,7 +646,8 @@ $("fix-make").onclick = async () => {
     if (fix.state === "done") {
       const hadFocus = document.activeElement === $("fix-make");
       showFixed(fix);
-      message = fix.html ? "Your fixed page is ready to download. Every change is listed below."
+      $("fix-jump").hidden = !$("verdict-actions").contains($("fix-make"));
+      message = fix.html ? "Your fixed page is ready to download. Please look over the changes first."
         : "Open Door found nothing it could fix by itself, so there is no new page to download.";
       if (hadFocus && fix.html) $("fix-download").focus({preventScroll: true});
     }

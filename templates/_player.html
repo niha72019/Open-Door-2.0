@@ -57,10 +57,14 @@
         <p id="story"></p>
         <p id="ended-note" class="quiet" hidden></p>
         <p id="checked-by" class="quiet"></p>
-        <div class="actions">
+        <div id="verdict-actions" class="actions">
           <button type="button" id="ask-open" class="primary" aria-haspopup="dialog" hidden>Ask about this report</button>
+          <button type="button" id="fix-make" class="primary" hidden>Make the fixed page</button>
+          <button type="button" id="fix-download" class="primary" hidden>Download the fixed page</button>
           <button type="button" id="pdf" class="secondary">Download as PDF</button>
         </div>
+        <p id="fix-news" role="status"></p>
+        <p id="fix-jump" hidden><a href="#fix">See every change, before and after</a></p>
       </div>
       <figure id="key-figure">
         <div class="screen">
@@ -88,14 +92,10 @@
       <p id="problems-note" class="quiet"></p>
       <ul id="problem-list"></ul>
     </div>
-    <section id="fix" class="card fix" aria-labelledby="fix-title" hidden>
+    <section id="fix" class="card fix" aria-labelledby="fix-title" tabindex="-1" hidden>
       <h2 id="fix-title"></h2>
       <p id="fix-about"></p>
-      <div class="actions">
-        <button type="button" id="fix-make" class="primary">Make the fixed page</button>
-        <button type="button" id="fix-download" class="primary" hidden>Download the fixed page</button>
-      </div>
-      <p id="fix-news" role="status"></p>
+      <div id="fix-actions" class="actions"></div>
       <div id="fix-result" hidden></div>
     </section>
   </section>
