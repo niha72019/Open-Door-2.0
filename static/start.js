@@ -212,7 +212,40 @@ for (const button of document.querySelectorAll(".watch-row button"))
 
 // ---- For developers ----
 
+// The words typed for the folder become part of the workflow, so only a plain folder name will do.
+function chosenPages() {
+  if ($("where-anywhere").checked) return {pattern: "**/*.html", news: "Open Door will check every .html page in your project."};
+  const folder = $("folder").value.trim().replaceAll("\\", "/").replace(/^(\.?\/)+/, "").replace(/\/+$/, "");
+  if (!folder) return {error: "Type the folder’s name, such as docs."};
+  if (/\.html?$/i.test(folder)) return {error: "That looks like a page. Type the name of the folder it is in."};
+  if (/[^\p{L}\p{M}\p{N} ._\/@+-]/u.test(folder) || folder.split("/").some(part => !part.trim() || part === ".."))
+    return {error: "Type just the folder’s name, such as docs, or docs/pages for a folder inside another."};
+  return {pattern: `${folder}/**/*.html`,
+    news: `Open Door will check every .html page in “${folder}” and the folders inside it. Capital letters must match.`};
+}
+
+function showWorkflow() {
+  const {pattern, news, error} = chosenPages();
+  const code = $("workflow").firstElementChild;
+  code.textContent = code.textContent.replace(/files: .*/, () => `files: "${pattern || "your-folder/**/*.html"}"`);
+  $("where-news").textContent = news || error;
+  $("copy-news").textContent = "";
+  $("folder").removeAttribute("aria-invalid");
+}
+
+for (const option of document.querySelectorAll("[name=where]")) option.onchange = showWorkflow;
+$("folder").oninput = () => {
+  $("where-folder").checked = true;
+  showWorkflow();
+};
+showWorkflow();  // the browser keeps the choice on reload
+
 $("copy-workflow").onclick = async () => {
+  if (chosenPages().error) {
+    $("copy-news").textContent = "Not copied yet: the folder’s name is needed first.";
+    $("folder").setAttribute("aria-invalid", "true");
+    return $("folder").focus();
+  }
   try {
     await navigator.clipboard.writeText($("workflow").textContent);
     $("copy-news").textContent = "Copied.";

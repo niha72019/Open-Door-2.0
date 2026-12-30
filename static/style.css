@@ -186,10 +186,18 @@ mark { color: inherit; font-weight: 700; border-radius: 3px; }
 .how li h3::before { content: counter(how) ". "; }
 
 .developers { padding: 28px 0; }
-.developers ol { margin: 18px 0; padding: 0; list-style: none; counter-reset: step; display: grid; gap: 26px; }
-.developers li { counter-increment: step; min-width: 0; border-top: 5px solid var(--pine); padding-top: 12px; }
-.developers li h3::before { content: counter(step) ". "; }
+.developers .wrap > ol { margin: 18px 0; padding: 0; list-style: none; counter-reset: step; display: grid; gap: 26px; }
+.developers .wrap > ol > li { counter-increment: step; min-width: 0; border-top: 5px solid var(--pine); padding-top: 12px; }
+.developers h3::before { content: counter(step) ". "; }
 .developers li > p { margin: 6px 0 12px; }
+.developers h4 { margin: 20px 0 6px; font-size: 1.05rem; }
+.developers .plain { margin: 0 0 12px; padding-left: 1.4em; }
+.developers .plain li { margin-bottom: 6px; }
+#where { max-width: 760px; margin-top: 16px; }
+#where legend { font-weight: 600; }
+.where-folder { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; }
+.where-folder .option { margin: 0; }
+#where-news { font-weight: 600; }
 .developers a { color: var(--pine); font-weight: 600; }
 .developers img { display: block; width: 100%; max-width: 760px; height: auto; border: 1px solid var(--edge); border-radius: 8px; }
 .developers figure + figure { margin-top: 20px; }
@@ -205,6 +213,9 @@ mark { color: inherit; font-weight: 700; border-radius: 3px; }
 #fix-news { margin-top: 12px; font-weight: 600; }
 #fix-news:empty { display: none; }
 #fix-make[aria-disabled=true] { opacity: .75; cursor: wait; }
+#fix-jump { margin-top: 6px; }
+#fix-jump a { color: var(--pine); font-weight: 600; }
+#fix:focus { outline: none; }
 #fix-result p { margin: 6px 0; }
 .table { overflow-x: auto; }
 .table table { border-collapse: collapse; }
@@ -224,6 +235,7 @@ footer { padding: 22px 0 30px; }
 @media (max-width: 860px) {
   .choices, .split, .verdict, .advice, .code > div, .compare, .how ol, #site-tasks { grid-template-columns: 1fr; }
   .log { flex: none; height: 320px; }
+  .where-folder { grid-template-columns: 1fr; }
   .watch, .run-head { flex-direction: column; align-items: stretch; }
 }
 
@@ -301,7 +313,7 @@ a.secondary { border-radius: 10px; text-decoration: none; }
 @media print {
   body.showing-results {
     padding: 0; background: white; font-size: 11pt; -webkit-print-color-adjust: exact; print-color-adjust: exact;
-    & :is(header, nav, .skip, footer, .how, .developers, #fix-about, #fix-news, #start, .watch, #run, #saved, #ask, #ask-pinned, .badge, button, .actions) { display: none !important; }
+    & :is(header, nav, .skip, footer, .how, .developers, #fix-about, #fix-news, #fix-jump, #start, .watch, #run, #saved, #ask, #ask-pinned, .badge, button, .actions) { display: none !important; }
     & .wrap { width: 100% !important; }
     & main { padding: 0; }
     & #results { margin: 0; }

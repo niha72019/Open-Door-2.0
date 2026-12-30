@@ -121,25 +121,56 @@
 <section id="developers" class="developers" aria-labelledby="developers-title">
   <div class="wrap">
     <h2 id="developers-title">For developers</h2>
-    <p>Open Door is also a free GitHub Action. It checks your HTML files for all three visitors on every pull request, and can fix what it finds, all in one comment on the pull request. It uses plain code only, with no AI and no API key.</p>
+    <p>If your website’s files are on GitHub, Open Door can check every change before it goes live. It checks for all three visitors, writes what it finds in one comment, and can fix many problems for you. It’s free and uses plain code only, with no AI and no API key.</p>
     <ol>
       <li>
-        <h3>Add the workflow</h3>
-        <p>Save these lines in your repository as <code>.github/workflows/open-door.yml</code>, and change <code>site/**/*.html</code> to where your pages are.</p>
+        <h3>Add one small file to your project</h3>
+        <p>GitHub calls this file a workflow. It tells GitHub to run Open Door whenever someone suggests a change to your project. GitHub calls a suggested change a pull request.</p>
+        <fieldset id="where">
+          <legend>Where are your web pages?</legend>
+          <div class="option">
+            <input type="radio" name="where" id="where-anywhere" value="anywhere" checked>
+            <label for="where-anywhere">Anywhere in my project</label>
+          </div>
+          <div class="where-folder">
+            <div class="option">
+              <input type="radio" name="where" id="where-folder" value="folder">
+              <label for="where-folder" id="folder-label">In a folder called:</label>
+            </div>
+            <input type="text" id="folder" placeholder="docs" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" aria-labelledby="folder-label" aria-describedby="where-news">
+          </div>
+        </fieldset>
+        <p id="where-news" role="status">Open Door will check every .html page in your project.</p>
         <div class="copy">
           <button type="button" id="copy-workflow" class="secondary">Copy the workflow</button>
           <span id="copy-news" role="status"></span>
         </div>
         <pre id="workflow" tabindex="0" role="region" aria-label="Workflow lines to copy" translate="no"><code>{% include "workflow.yml" %}</code></pre>
+        <h4>Then add it on GitHub</h4>
+        <ol class="plain">
+          <li>Open your project on GitHub, then choose <b>Add file</b> and <b>Create new file</b>.</li>
+          <li>Name the file <code>.github/workflows/open-door.yml</code>. Type it exactly like that, with the dot at the start, because GitHub only looks there.</li>
+          <li>Paste the lines you copied, then choose <b>Commit changes</b> to save the file.</li>
+        </ol>
+        <h4>What the last line means</h4>
+        <p>The last line, <code>files:</code>, says which pages to check. One star stands for any name, and two stars stand for any folders. You can change it yourself:</p>
+        <ul class="plain patterns">
+          <li><code>**/*.html</code> means every page in the project, in any folder</li>
+          <li><code>docs/**/*.html</code> means every page in the docs folder, and in folders inside it</li>
+          <li><code>docs/*.html</code> means only the pages directly in the docs folder</li>
+          <li><code>index.html</code> means just that one page</li>
+        </ul>
+        <p>Keep the quote marks around it. Open Door reads finished .html files, so it can’t check pages that your project builds later, as React does.</p>
       </li>
       <li>
         <h3>Open Door checks every pull request</h3>
-        <p>If a change would make a page harder to use, the check turns red and Open Door comments with the problems in plain words. Later checks update the same comment.</p>
+        <p>There is nothing to press. When someone opens a pull request, Open Door checks the pages, which takes a few minutes. If a page has problems, the check turns red and a comment lists them in plain words. Later checks update the same comment.</p>
         {{ shot("1-problems.png", 1220, 490, "The check turned red, and Open Door commented with the problems", "Pull request conversation. The commit “Add a call button and tidy the sign-up button” has a red cross. Below it, a comment from the github-actions bot says Open Door found 2 problems: a button has no name, and nothing on the screen changes when the keyboard is on the “Sign up” button. It ends: Comment “/open-door fix” and I’ll fix them.") }}
       </li>
       <li>
         <h3>Comment <code>/open-door fix</code> to get the fixes</h3>
-        <p>The comment changes to “Working on it…”. Then Open Door commits the fixes to your branch, checks the pages again, and lists what it fixed, which names it guessed and how to undo it. It works for the repository’s owner, members and collaborators, but not on forks.</p>
+        <p>Type those words as a comment on the pull request. Open Door’s own comment changes to “Working on it…”. Then it adds the fixes to the same pull request, checks the pages again, and lists what it fixed, which names it guessed and how to undo it. Nothing goes live until you merge the pull request.</p>
+        <p>Only the project’s owner, members and collaborators can ask for fixes. It doesn’t work on pull requests from a fork, which is someone else’s copy of your project.</p>
         {{ shot("2-fix-comment.png", 1220, 170, "One comment asks for the fixes", "A comment from the repository’s owner that says “/open-door fix”.") }}
         {{ shot("3-fixed.png", 1220, 858, "The same Open Door comment, now with the fixes", "The github-actions bot’s comment, now edited. It says Open Door fixed this, with no problems left: 2 before and 0 after, in one commit. It named a button “Call”, marked “Guessed: please check”, and added a clear outline for the keyboard. It ends with three git lines that undo the commit.") }}
         {{ shot("4-check-passes.png", 1800, 827, "The check on the fixed pages passed", "GitHub page for the commit “Open Door: accessibility fixes”. The Open Door accessibility check has a green tick and says 0 problems after Open Door’s fixes.") }}

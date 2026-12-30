@@ -39,7 +39,7 @@ Any results can also be saved with **Download as PDF**.
 
 ## Get a fixed copy of a pasted page
 
-After testing a page you pasted, choose "Make the fixed page". The same rules as the GitHub Action repair what they can, with no AI, and the page is checked again for all three visitors. You see each change before and after, with guessed names and placeholders marked, and can then download the fixed page. Parts of the page that are hidden when it opens aren't checked or fixed. Live websites can't be changed this way, so their fixes are listed in the report.
+After testing a page you pasted, choose "Make the fixed page" beside the result. The same rules as the GitHub Action repair what they can, with no AI, and the page is checked again for all three visitors. You see each change before and after, with guessed names and placeholders marked, and can then download the fixed page. Parts of the page that are hidden when it opens aren't checked or fixed. Live websites can't be changed this way, so their fixes are listed in the report.
 
 ## What it finds and fixes
 
@@ -144,7 +144,7 @@ You can also run each code check on its own, with a file or a link: `python chec
 
 Open Door also works inside a pull request, in one comment that it keeps up to date. It runs the code-only checks for all three visitors, with no AI and no API key.
 
-1. **Add [this workflow](templates/workflow.yml)** to your repository as `.github/workflows/open-door.yml`, and change `site/**/*.html` to where your pages are. Put more than one pattern on separate lines.
+1. **Add [this workflow](templates/workflow.yml)** to your repository as `.github/workflows/open-door.yml`, and change the last line to where your pages are. `**/*.html` means every page in the project, `docs/**/*.html` every page in the docs folder and the folders inside it, and `docs/*.html` only the pages directly in it. Keep the quote marks. The website can write this line for you: see its "For developers" section.
 2. **Open a pull request.** Open Door comments with the problems in plain words. Later runs change the same comment.
 3. **Comment `/open-door fix`.** The comment changes to "Working on it…", then to the result: what was fixed, which names were guessed, what still needs a person, a link to the commit and how to undo it. The fixes are one commit on the pull request's own branch.
 

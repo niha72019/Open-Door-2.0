@@ -15,4 +15,4 @@ jobs:
     name: Open Door
     uses: niha72019/Open-Door-2.0/.github/workflows/open-door-pull-request.yml@main
     with:
-      files: site/**/*.html
+      files: "**/*.html"
