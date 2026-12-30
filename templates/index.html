@@ -96,7 +96,7 @@
     </div>
   </form>
 
-  <section class="card watch" aria-labelledby="watch-title">
+  <section id="recorded" class="card watch" aria-labelledby="watch-title">
     <div>
       <h2 id="watch-title">Watch a recorded test</h2>
       <p>{{ "See a finished test played back, for any of the three visitors. No AI is running." if any_recorded else "No recorded tests have been chosen yet." }}</p>
@@ -118,19 +118,6 @@
 {% endblock %}
 
 {% block after %}
-<section class="how" aria-labelledby="how-title">
-  <div class="wrap">
-    <h2 id="how-title">How it works</h2>
-    <ol>
-      <li><h3>Screen reader</h3><p>The AI can’t see the page. It can only type and press keys such as Tab and Enter, and after each one it is told what a screen reader would say. You watch it try to finish the task.</p></li>
-      <li><h3>Keyboard only</h3><p>Code presses Tab through the page, takes a picture at every step, and checks that everything clickable can be reached, can be seen, never traps the keyboard and comes in a sensible order.</p></li>
-      <li><h3>Low vision</h3><p>Code views the page at 200% zoom and 320 pixels wide, and checks that text is dark enough to read, nothing scrolls sideways, and no words are cut off or overlapping.</p></li>
-    </ol>
-    <p>For every visitor, a separate code check, with no AI guessing, lists the problems and shows how to repair them.</p>
-    <p>On real websites and pasted pages, Open Door never sends a form. It’s a quick first check, and testing with blind people is still the best way to be sure.</p>
-  </div>
-</section>
-
 <section id="developers" class="developers" aria-labelledby="developers-title">
   <div class="wrap">
     <h2 id="developers-title">For developers</h2>
@@ -162,6 +149,18 @@
   </div>
 </section>
 
+<section id="how" class="how" aria-labelledby="how-title">
+  <div class="wrap">
+    <h2 id="how-title">How it works</h2>
+    <ol>
+      <li><h3>Screen reader</h3><p>The AI can’t see the page. It can only type and press keys such as Tab and Enter, and after each one it is told what a screen reader would say. You watch it try to finish the task.</p></li>
+      <li><h3>Keyboard only</h3><p>Code presses Tab through the page, takes a picture at every step, and checks that everything clickable can be reached, can be seen, never traps the keyboard and comes in a sensible order.</p></li>
+      <li><h3>Low vision</h3><p>Code views the page at 200% zoom and 320 pixels wide, and checks that text is dark enough to read, nothing scrolls sideways, and no words are cut off or overlapping.</p></li>
+    </ol>
+    <p>For every visitor, a separate code check, with no AI guessing, lists the problems and shows how to repair them.</p>
+    <p>On real websites and pasted pages, Open Door never sends a form. It’s a quick first check, and testing with blind people is still the best way to be sure.</p>
+  </div>
+</section>
 {% endblock %}
 
 {% block scripts %}

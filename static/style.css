@@ -31,10 +31,32 @@ h3 { font-size: 1.2rem; }
 p { margin: 0; }
 .quiet { color: var(--quiet); font-size: .95rem; }
 
+/* The bar at the top. It folds by its own width, so it also fits beside the Ask panel and when zoomed in. */
+html { scroll-padding-top: 72px; }  /* keeps sections, and whatever Tab lands on, clear of the bar */
+main:focus { outline: none; }
+.skip { position: fixed; left: 12px; top: 8px; z-index: 3; padding: 8px 18px; border-radius: 8px; background: white; color: var(--berry-dark); font-weight: 700; }
+.skip:not(:focus) { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+nav { position: sticky; top: 0; z-index: 1; container-type: inline-size; background: var(--berry-dark); color: white; }
+nav .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 24px; min-height: 54px; }
+nav .brand { margin: 0; }
+nav a { color: white; }
+nav :focus-visible { outline-color: white; }
+#menu { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
+#menu a { display: block; padding: 8px 14px; border-bottom: 4px solid transparent; font-weight: 600; text-decoration: none; }
+#menu a:hover { text-decoration: underline; }
+#menu a[aria-current] { border-color: var(--mustard); color: #f6d695; }
+#menu-button { display: none; padding: 6px 14px; background: transparent; border: 2px solid white; font-weight: 600; }
+@container (max-width: 680px) {
+  #menu-button { display: block; }
+  #menu { display: none; flex-direction: column; position: absolute; inset: 100% 0 auto; padding: 0 24px 12px; background: var(--berry-dark); box-shadow: 0 8px 14px #2b223066; }
+  #menu-button[aria-expanded=true] + #menu { display: flex; }
+  #menu a { border-bottom: 0; border-left: 5px solid transparent; }
+}
+
 /* The stripes are a folded blanket. */
 header {
   color: white;
-  padding: 18px 0 48px;
+  padding: 14px 0 48px;
   background: var(--berry-dark) linear-gradient(to bottom,
     var(--berry) 0 8px, var(--wool) 8px 12px, var(--mustard) 12px 18px, var(--wool) 18px 22px, var(--pine) 22px 30px)
     bottom / 100% 30px no-repeat;
@@ -271,7 +293,7 @@ a.secondary { border-radius: 10px; text-decoration: none; }
 @media print {
   body.showing-results {
     padding: 0; background: white; font-size: 11pt; -webkit-print-color-adjust: exact; print-color-adjust: exact;
-    & :is(header, footer, .how, .developers, #fix-about, #fix-news, #start, .watch, #run, #saved, #ask, #ask-pinned, .badge, button, .actions) { display: none !important; }
+    & :is(header, nav, .skip, footer, .how, .developers, #fix-about, #fix-news, #start, .watch, #run, #saved, #ask, #ask-pinned, .badge, button, .actions) { display: none !important; }
     & .wrap { width: 100% !important; }
     & main { padding: 0; }
     & #results { margin: 0; }
