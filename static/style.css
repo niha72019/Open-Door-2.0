@@ -53,14 +53,7 @@ nav :focus-visible { outline-color: white; }
   #menu a { border-bottom: 0; border-left: 5px solid transparent; }
 }
 
-/* The stripes are a folded blanket. */
-header {
-  color: white;
-  padding: 14px 0 48px;
-  background: var(--berry-dark) linear-gradient(to bottom,
-    var(--berry) 0 8px, var(--wool) 8px 12px, var(--mustard) 12px 18px, var(--wool) 18px 22px, var(--pine) 22px 30px)
-    bottom / 100% 30px no-repeat;
-}
+header { color: white; padding: 14px 0 26px; background: var(--berry-dark); }
 .brand { margin-bottom: 4px; color: #f6d695; font-size: 1.1rem; font-weight: 700; }
 h1 { font-size: clamp(1.8rem, 3.1vw, 2.5rem); text-wrap: balance; }
 .lead { margin-top: 8px; max-width: 58em; font-size: 1.08rem; }
@@ -179,9 +172,7 @@ mark { color: inherit; font-weight: 700; border-radius: 3px; }
 
 .how { background: #efe4d3; border-top: 1px solid var(--line); padding: 28px 0; }
 .how ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin: 16px 0 18px; padding: 0; list-style: none; counter-reset: how; }
-.how li { counter-increment: how; border-top: 5px solid var(--mustard); padding-top: 12px; }
-.how li:nth-child(2) { border-color: var(--pine); }
-.how li:nth-child(3) { border-color: var(--berry); }
+.how li { counter-increment: how; border-top: 5px solid var(--pine); padding-top: 12px; }
 .how li h3 { margin-bottom: 4px; }
 .how li h3::before { content: counter(how) ". "; }
 
