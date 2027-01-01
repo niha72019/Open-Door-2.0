@@ -1,7 +1,6 @@
 # Open Door: experience your website the way people with disabilities do.
 
 - **Live app:** https://open-door-niharika.duckdns.org
-- **Demo video:** [VIDEO LINK]
 
 ## The problem
 
